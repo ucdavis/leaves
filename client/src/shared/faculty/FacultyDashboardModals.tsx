@@ -184,7 +184,7 @@ export function RequestDetailModal({
         <RequestDetailGrid request={request} />
         <RequestNote note={request.note} />
         <DecisionComments request={request} />
-        
+
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <button className="btn btn-ghost" onClick={onClose} type="button">
             Close
@@ -250,9 +250,7 @@ function RequestDetailGrid({ request }: { request: FacultyLeaveRequest }) {
 }
 
 function getApprovalMethod(request: FacultyLeaveRequest) {
-  return isAutoApproved(request)
-    ? 'Auto-approved'
-    : 'Chair/CAO review';
+  return isAutoApproved(request) ? 'Auto-approved' : 'Chair/CAO review';
 }
 
 function isAutoApproved(request: FacultyLeaveRequest) {
@@ -290,7 +288,7 @@ function DecisionComments({ request }: { request: FacultyLeaveRequest }) {
 
   return (
     <div className="rounded-lg bg-base-200 p-4">
-      <div className="text-xs font-bold uppercase tracking-[0.12em] text-base-content/60">
+      <div className="text-xs font-bold uppercase tracking-[0.12em] text-base-content/70">
         Decision Comment
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm">
@@ -722,10 +720,7 @@ function LeaveRequestForm({
           </div>
 
           {submitError ? (
-            <div
-              className="rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-sm text-error"
-              role="alert"
-            >
+            <div className="alert alert-error alert-soft" role="alert">
               {submitError}
             </div>
           ) : null}
@@ -1124,14 +1119,12 @@ function NoticePanel({
 }) {
   const toneClasses =
     tone === 'danger'
-      ? 'border-error/40 bg-error/10 text-base-content'
+      ? 'alert-error'
       : tone === 'warning'
-        ? 'border-warning bg-warning/10 text-base-content'
-        : 'border-primary/20 bg-primary/10 text-base-content';
+        ? 'alert-warning'
+        : 'alert-info';
 
   return (
-    <div className={`rounded-lg border px-4 py-3 text-sm ${toneClasses}`}>
-      {children}
-    </div>
+    <div className={`alert alert-soft block ${toneClasses}`}>{children}</div>
   );
 }

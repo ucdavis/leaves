@@ -30,7 +30,7 @@ export const Route = createFileRoute('/(authenticated)/admin/faculty')({
           className="loading loading-spinner loading-lg text-primary"
         />
         <div>
-          <h2 className="text-lg font-semibold text-[var(--admin-blue)]">
+          <h2 className="text-lg font-semibold text-primary">
             Loading faculty data
           </h2>
         </div>
@@ -128,9 +128,7 @@ function AdminPeopleRouteContent() {
       cell: ({ row }) =>
         row.original.departmentName === 'Not mapped' ? (
           <Tooltip content="Department is not configured in Leaves.">
-            <span>
-              Not mapped
-            </span>
+            <span>Not mapped</span>
           </Tooltip>
         ) : (
           row.original.departmentName

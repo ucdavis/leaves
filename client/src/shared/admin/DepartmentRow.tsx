@@ -19,9 +19,7 @@ export function DepartmentRow({
   onOpenSettings: () => void;
 }) {
   const approvalLabel =
-    department.approvalMode === 'approval'
-      ? 'Required'
-      : 'Auto-approve';
+    department.approvalMode === 'approval' ? 'Required' : 'Auto-approve';
 
   return (
     <div className="bg-primary/5 border-l-4 border-primary pl-2">
@@ -49,7 +47,7 @@ export function DepartmentRow({
             <span>{chairName ? `Chair: ${chairName}` : 'Add chair'}</span>
             <button
               aria-label={`Edit ${department.name} chair`}
-              className="inline-flex h-11 w-11 items-center justify-center text-primary hover:text-primary/80"
+              className="inline-flex h-11 w-11 items-center justify-center text-primary hover:text-primary/85"
               onClick={onOpenRoster}
               type="button"
             >

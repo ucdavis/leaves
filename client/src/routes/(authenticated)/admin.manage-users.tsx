@@ -36,9 +36,9 @@ export const Route = createFileRoute('/(authenticated)/admin/manage-users')({
             className="loading loading-spinner loading-lg text-primary"
           />
           <div>
-          <h2 className="text-lg font-semibold text-[var(--admin-blue)]">
-            Loading administrator data
-          </h2>
+            <h2 className="text-lg font-semibold text-primary">
+              Loading administrator data
+            </h2>
           </div>
         </div>
       </div>
@@ -206,7 +206,7 @@ function AdminUsersRoute() {
           <button
             className={`btn btn-ghost btn-sm -ml-3 ${
               isRemovalDisabled
-                ? 'cursor-not-allowed text-slate-400'
+                ? 'cursor-not-allowed text-base-content/70'
                 : 'text-rose-700'
             }`}
             disabled={isRemovalDisabled}
@@ -273,7 +273,7 @@ function AdminUsersRoute() {
 
             <button
               className={`btn btn-primary lg:self-end ${
-                !pendingAction && error ? 'opacity-60' : ''
+                !pendingAction && error ? 'enabled:text-primary-content/85' : ''
               }`}
               disabled={isSaving || !iamId}
               onClick={() =>
@@ -291,9 +291,7 @@ function AdminUsersRoute() {
           </div>
 
           {!pendingAction && error ? (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-              {error}
-            </div>
+            <div className="alert alert-error alert-soft mt-4">{error}</div>
           ) : null}
         </div>
       </section>
@@ -424,8 +422,8 @@ function RoleWarningModal({
       {message}
       {isRemovingSelf ? (
         <p className="mt-3 font-semibold">
-          You are removing your own application admin access. You will no
-          longer be able to access this administrative area.
+          You are removing your own application admin access. You will no longer
+          be able to access this administrative area.
         </p>
       ) : null}
     </WarningModal>

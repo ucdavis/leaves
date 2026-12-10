@@ -31,7 +31,7 @@ function HelpPage() {
       <div className="mx-auto max-w-3xl space-y-6">
         <div className="space-y-2">
           <h1 className="text-2xl font-bold text-primary sm:text-3xl">Help</h1>
-          <p className="text-lg text-base-content/80">
+          <p className="text-lg text-base-content/85">
             Find answers in the knowledge base or contact the support team for
             help with Leaves.
           </p>
@@ -46,7 +46,7 @@ function HelpPage() {
               <h2 className="text-lg font-bold text-primary">
                 {resource.label}
               </h2>
-              <p className="mt-2 text-base-content/80">
+              <p className="mt-2 text-base-content/85">
                 {resource.description}
               </p>
               <div className="mt-5">

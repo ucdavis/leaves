@@ -125,16 +125,16 @@ function ReadOnlyFacultyHeader({ data }: { data: FacultyDashboardResponse }) {
   return (
     <section className="min-w-0 break-words rounded-[1.1rem] border border-[#d8d2c7] bg-white p-6 shadow-[0_2px_10px_rgba(33,24,14,0.08)]">
       <div className="min-w-0">
-        <h1 className="text-[1.7rem] leading-tight font-bold text-[#123a73]">
+        <h1 className="text-[1.7rem] leading-tight font-bold text-primary">
           {data.faculty.name}
         </h1>
-        <p className="text-[0.98rem] text-[#625a4f]">
+        <p className="text-[0.98rem] text-base-content/85">
           {data.faculty.jobTitle ?? 'Faculty'}
           {data.faculty.email ? (
             <>
               {' · '}
               <a
-                className="underline decoration-[#625a4f]/50 underline-offset-2 hover:text-[#123a73]"
+                className="underline underline-offset-2 hover:text-primary"
                 href={`mailto:${data.faculty.email}`}
               >
                 {data.faculty.email}
@@ -142,7 +142,7 @@ function ReadOnlyFacultyHeader({ data }: { data: FacultyDashboardResponse }) {
             </>
           ) : null}
         </p>
-        <p className="text-sm text-[#756c61]">
+        <p className="text-sm text-base-content/70">
           {data.faculty.employeeClass ??
             data.faculty.departmentCode ??
             data.faculty.departmentName ??
@@ -173,10 +173,10 @@ function ReadOnlyBalanceRow({ balance }: { balance: FacultyAccrualBalance }) {
   return (
     <article>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <div className="text-lg font-semibold text-[#1f1a14]">
+        <div className="text-lg font-semibold text-base-content">
           {balance.typeLabel}
         </div>
-        <div className="text-xl font-bold text-[#123a73]">
+        <div className="text-xl font-bold text-primary">
           {formatHours(balance.calculatedBalance)}
         </div>
       </div>
@@ -188,14 +188,14 @@ function ReadOnlyBalanceRow({ balance }: { balance: FacultyAccrualBalance }) {
               style={{ width: `${percentage}%` }}
             />
           </div>
-          <div className="mt-2 text-xs text-[#756c61]">
+          <div className="mt-2 text-xs text-base-content/70">
             {formatHours(balance.calculatedBalance)} of{' '}
             {formatHours(balance.accrualLimit)} · {Math.round(percentage)}% of
             cap
           </div>
         </>
       ) : (
-        <div className="text-sm text-[#756c61]">No accrual cap</div>
+        <div className="text-sm text-base-content/70">No accrual cap</div>
       )}
     </article>
   );

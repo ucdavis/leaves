@@ -62,7 +62,7 @@ export function LeaveOverviewCalendar({
             {scope === 'cluster' ? 'Cluster' : 'Team'}: Leave Overview
           </h1>
         </div>
-        <span className="rounded-full bg-secondary/70 px-4 py-1 text-sm font-bold text-primary">
+        <span className="rounded-full bg-secondary/10 px-4 py-1 text-sm font-bold text-secondary">
           {faculty.length} faculty
         </span>
       </div>
@@ -270,7 +270,11 @@ function getLeaveDetails(leave: CalendarLeave) {
   return details.join('\n');
 }
 
-function getLeaveAriaLabel(leave: CalendarLeave, facultyName: string, date: Date) {
+function getLeaveAriaLabel(
+  leave: CalendarLeave,
+  facultyName: string,
+  date: Date
+) {
   const details = [
     `View ${leave.status === 'PendingApproval' ? 'pending' : 'approved'} ${leave.leaveType} for ${facultyName}, ${formatDateRange(leave.startDate, leave.endDate)}; ${format(date, 'MMMM d, yyyy')}`,
   ];

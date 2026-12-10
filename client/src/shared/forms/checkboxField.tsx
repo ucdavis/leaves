@@ -18,8 +18,10 @@ export function CheckboxField({
   return (
     <div className="form-control w-full">
       <label
-        className={`flex items-center gap-3 text-sm text-base-content ${
-          disabled ? 'cursor-not-allowed opacity-60' : ''
+        className={`flex items-center gap-3 text-sm ${
+          disabled
+            ? 'cursor-not-allowed text-base-content/70'
+            : 'text-base-content'
         }`}
       >
         <input
@@ -43,9 +45,7 @@ export function CheckboxField({
       {hasError ? (
         <label className="label">
           <span className="label-text-alt text-error" role="alert">
-            {field.state.meta.errors
-              .map(getValidationErrorMessage)
-              .join(', ')}
+            {field.state.meta.errors.map(getValidationErrorMessage).join(', ')}
           </span>
         </label>
       ) : null}

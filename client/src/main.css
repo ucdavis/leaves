@@ -11,7 +11,7 @@
   --font-proxima-bold: 'proxima-nova-b', sans-serif;
 
   --color-primary-color: var(--color-ucd-bodega);
-  --color-secondary-color: var(--color-ucd-gold);
+  --color-secondary-color: var(--color-ucd-california);
   --color-accent-color: var(--color-ucd-poppy);
   --color-error-color: var(--color-ucd-merlot);
   --color-info-color: var(--color-ucd-putahcreek);
@@ -45,13 +45,59 @@
   --color-success-content: var(--color-light-font);
 
   --color-warning: var(--color-warning-color);
-  --color-warning-content: var(--color-light-font);
+  --color-warning-content: var(--color-base-content);
 }
 html {
   background-color: var(--color-light-bg-200);
 }
 body {
   @apply bg-base-100 text-base-content;
+}
+
+@layer utilities {
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-base-content/70;
+    opacity: 1;
+  }
+
+  .label,
+  .menu-title,
+  .menu .menu-disabled,
+  :is(.input, .select, .textarea):is(:disabled, [disabled]),
+  :is(.input, .select, .textarea):has(> :disabled) {
+    @apply text-base-content/70;
+  }
+
+  .btn:is(:disabled, [disabled], .btn-disabled) {
+    --btn-fg: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  }
+
+  .alert {
+    color: var(--color-base-content);
+  }
+
+  /* Soft and outline badges otherwise use the warning color as text. */
+  .badge-warning {
+    color: var(--color-warning-content);
+  }
+
+  .btn-warning:not(:disabled, [disabled], .btn-disabled) {
+    --btn-fg: var(--color-warning-content);
+    outline-color: var(--color-warning-content);
+
+    &:is(:hover, .btn-active) {
+      --btn-bg: color-mix(
+        in oklab,
+        var(--color-warning),
+        var(--color-base-100) 8%
+      );
+    }
+
+    &:active {
+      --btn-bg: var(--color-warning);
+    }
+  }
 }
 
 .admin-tab {
@@ -72,7 +118,7 @@ body {
   font-size: inherit;
 }
 .card-stat-label {
-  @apply text-xs font-semibold uppercase tracking-[0.16em] text-base-content/80;
+  @apply text-xs font-semibold uppercase tracking-[0.16em] text-base-content/85;
 }
 
 .card-stat-value {

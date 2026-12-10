@@ -421,7 +421,7 @@ function AdminDepartmentsRoute() {
 
               <div className="flex justify-end">
                 <button
-                  aria-label={`Open settings for ${cluster.name}`}
+                  aria-label={`Cluster Settings for ${cluster.name}`}
                   className="btn btn-outline self-stretch shrink-0 px-4"
                   onClick={() => setEditingClusterSettingsId(cluster.id)}
                   type="button"
@@ -659,7 +659,7 @@ function ClusterCaoEditor({
         <span>CAO: {currentCaoName ?? 'Add CAO'}</span>
         <button
           aria-label="Edit CAO"
-          className="inline-flex h-11 w-11 items-center justify-center text-primary hover:text-primary/80"
+          className="inline-flex h-11 w-11 items-center justify-center text-primary hover:text-primary/85"
           onClick={onEdit}
           type="button"
         >

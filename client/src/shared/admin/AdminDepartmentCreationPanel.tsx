@@ -12,7 +12,11 @@ const INACTIVE_DEPARTMENT_CODE_CONFLICT = 'inactive_department_code';
 const HELP_URL = 'https://aggieservice.ucdavis.edu/s/';
 
 function isInactiveDepartmentCodeConflict(error: unknown): boolean {
-  if (!(error instanceof HttpError) || !error.body || typeof error.body !== 'object') {
+  if (
+    !(error instanceof HttpError) ||
+    !error.body ||
+    typeof error.body !== 'object'
+  ) {
     return false;
   }
 
@@ -173,7 +177,7 @@ export function AdminDepartmentCreationPanel({
                   </clusterForm.AppField>
 
                   {clusterError ? (
-                    <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    <div className="alert alert-error alert-soft mt-4">
                       {clusterError}
                     </div>
                   ) : null}
@@ -258,7 +262,7 @@ export function AdminDepartmentCreationPanel({
                   </div>
 
                   {departmentError ? (
-                    <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    <div className="alert alert-error alert-soft mt-4">
                       {departmentError}
                     </div>
                   ) : null}
@@ -300,10 +304,10 @@ export function AdminDepartmentCreationPanel({
             >
               Department code is inactive
             </h2>
-            <p className="mt-3 text-sm text-base-content/80">
-              The department code <strong>{inactiveDepartmentCode}</strong> is associated
-              with a de-activated department. Contact support to request
-              department reactivation.
+            <p className="mt-3 text-sm text-base-content/85">
+              The department code <strong>{inactiveDepartmentCode}</strong> is
+              associated with a de-activated department. Contact support to
+              request department reactivation.
             </p>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button

@@ -12,9 +12,7 @@ import {
 } from 'date-fns';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type {
-  FacultyLeaveRequest,
-} from '@/queries/faculty.ts';
+import type { FacultyLeaveRequest } from '@/queries/faculty.ts';
 import { universityHolidaysQueryOptions } from '@/queries/universityHolidays.ts';
 import {
   getUniversityHoliday,
@@ -277,7 +275,7 @@ export function LeaveCalendar({
                               request.startDate,
                               request.endDate
                             )}`}
-                            className={`block min-h-11 w-full truncate rounded border-l-2 px-1.5 py-0.5 text-left text-[11px] font-semibold transition hover:opacity-90 ${tone.surface}`}
+                            className={`block min-h-11 w-full truncate rounded border-l-2 px-1.5 py-0.5 text-left text-[11px] font-semibold transition hover:opacity-85 ${tone.surface}`}
                             key={request.id}
                             onClick={(event) => {
                               event.stopPropagation();
