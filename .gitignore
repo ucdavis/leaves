@@ -48,3 +48,6 @@ msbuild.wrn
 
 # publish artifacts
 publish/
+
+# Browser test evidence and sandbox connection details
+output/playwright/

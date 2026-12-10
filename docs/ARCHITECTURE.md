@@ -140,6 +140,12 @@ Responsibilities:
 - Deploys pushes to `main` to the `test` GitHub Environment
 - Supports manual package deployments to `test` or `prod`
 
+### `.github/workflows/accessibility.yml`
+
+- Runs Playwright and axe journeys as Faculty, Chair, CAO and Admin in an isolated sandbox.
+- Publishes advisory findings for PRs and merge-queue checks; setup, interaction and scan failures fail the job.
+- Runs independently of deployment. See [accessibility checks](ACCESSIBILITY.md).
+
 ### `.github/workflows/deploy-azure-appservice.yml`
 
 Responsibilities:

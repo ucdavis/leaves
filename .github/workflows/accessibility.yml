@@ -1,0 +1,60 @@
+name: Accessibility
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "client/**"
+      - "server/**"
+      - "server.core/**"
+      - ".devcontainer/**"
+      - "dev/**"
+      - "package*.json"
+      - "global.json"
+      - ".github/workflows/accessibility.yml"
+  merge_group:
+    types: [checks_requested]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: accessibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  accessibility:
+    name: WCAG 2.1 AA scan (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      A11Y_REPORT_ONLY: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Install client dependencies and Chromium
+        working-directory: client
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run accessibility journeys in a disposable sandbox
+        run: ./dev/check-accessibility --name a11y-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload accessibility evidence
+        if: ${{ !cancelled() && hashFiles('output/playwright/report/index.html') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accessibility-${{ github.run_attempt }}
+          path: |
+            output/playwright/report/
+            output/playwright/summary.md
+          retention-days: 14
+      - name: Ensure sandbox teardown
+        if: always()
+        run: ./dev/sandbox down --name a11y-${{ github.run_id }}-${{ github.run_attempt }}
