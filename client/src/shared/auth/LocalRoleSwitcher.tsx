@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   canAccessFacultyWorkspace,
   hasAdminRole,
@@ -51,6 +51,7 @@ export function LocalRoleSwitcher({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const descriptionId = useId();
   const roleLabel = getUserRoleLabel(roles);
   const authLabel = `${roleLabel} · LOCAL DEV`;
   const displayName = isEmulating ? `Emulating (${userName})` : userName;
@@ -87,8 +88,8 @@ export function LocalRoleSwitcher({
       ref={containerRef}
     >
       <button
+        aria-describedby={descriptionId}
         aria-expanded={isOpen}
-        aria-label={`Open local role switcher for ${displayName}`}
         className="flex max-w-full cursor-pointer items-center gap-3 rounded-2xl border border-primary-content/10 bg-primary-content/5 px-3 py-2 text-left transition hover:bg-primary-content/10"
         onClick={() => setIsOpen((open) => !open)}
         type="button"
@@ -104,10 +105,16 @@ export function LocalRoleSwitcher({
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-content sm:hidden">
           {getInitials(userName)}
         </span>
-        <span className="hidden shrink-0 text-primary-content/70 sm:block">
+        <span
+          aria-hidden="true"
+          className="hidden shrink-0 text-primary-content/70 sm:block"
+        >
           ▾
         </span>
       </button>
+      <span className="sr-only" id={descriptionId}>
+        Open local role switcher for {displayName}
+      </span>
 
       {isOpen ? (
         <ul className="menu dropdown-content z-30 mt-3 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-base-300 bg-base-100 p-2 text-base-content shadow-2xl">

@@ -421,7 +421,7 @@ function AdminDepartmentsRoute() {
 
               <div className="flex justify-end">
                 <button
-                  aria-label={`Open settings for ${cluster.name}`}
+                  aria-label={`Cluster Settings for ${cluster.name}`}
                   className="btn btn-outline self-stretch shrink-0 px-4"
                   onClick={() => setEditingClusterSettingsId(cluster.id)}
                   type="button"
