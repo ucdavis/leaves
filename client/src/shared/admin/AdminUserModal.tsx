@@ -83,7 +83,7 @@ export function AdminUserModal({
       >
         <form.AppForm>
           <div className="rounded-2xl bg-[var(--admin-sand)] p-5">
-            <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--admin-gold-deep)]">
+            <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-secondary">
               Department override
             </h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-3">

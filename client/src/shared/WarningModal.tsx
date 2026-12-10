@@ -83,15 +83,10 @@ export function WarningModal({
           ) : null}
         </div>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {children}
-        </div>
+        <div className="alert alert-warning alert-soft block">{children}</div>
 
         {errorMessage ? (
-          <div
-            className="mt-4 rounded-2xl border border-error/20 bg-error/10 px-4 py-3 text-sm text-error"
-            role="alert"
-          >
+          <div className="alert alert-error alert-soft mt-4" role="alert">
             {errorMessage}
           </div>
         ) : null}
@@ -107,7 +102,7 @@ export function WarningModal({
             Cancel
           </button>
           <button
-            className="btn border-0 bg-rose-700 text-white hover:bg-rose-800 disabled:border-neutral-200 disabled:bg-neutral-300 disabled:text-neutral-500"
+            className="btn border-0 bg-rose-700 text-white hover:bg-rose-800 disabled:border-neutral-200 disabled:bg-neutral-300 disabled:text-base-content/70"
             disabled={isSaving || isConfirmDisabled}
             onClick={onConfirm}
             type="button"

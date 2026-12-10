@@ -2,9 +2,9 @@ export const statusTextColors = {
   accent: 'text-accent',
   danger: 'text-error',
   dangerStrong: 'text-error',
-  neutral: 'text-slate-700',
+  neutral: 'text-base-content/85',
   success: 'text-success',
-  warning: 'text-warning',
+  warning: 'text-warning-content',
 } as const;
 
 export const statusBorderColors = {
@@ -12,18 +12,18 @@ export const statusBorderColors = {
 } as const;
 
 export const statusSurfaceColors = {
-  danger: 'border border-error/20 bg-error/10 text-error',
+  danger: 'alert alert-error alert-soft',
   dangerCard: 'border border-main-border bg-error/10',
 } as const;
 
 export const userStatusBadgeColors = {
-  excluded: 'bg-slate-200 text-slate-700',
+  excluded: 'bg-slate-200 text-base-content/85',
   included: 'bg-success/15 text-success',
 } as const;
 
 export const freshnessStatusBadgeColors = {
-  deferred: 'bg-slate-100 text-slate-600',
-  planned: 'bg-warning/10 text-warning',
+  deferred: 'bg-slate-100 text-base-content/70',
+  planned: 'bg-warning/10 text-warning-content',
   ready: 'bg-success/10 text-success',
 } as const;
 

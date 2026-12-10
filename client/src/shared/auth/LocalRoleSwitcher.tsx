@@ -97,11 +97,11 @@ export function LocalRoleSwitcher({
           <div className="truncate text-sm font-semibold leading-tight">
             {displayName}
           </div>
-          <div className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-secondary">
+          <div className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-primary-content/85">
             {authLabel}
           </div>
         </div>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary sm:hidden">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-content sm:hidden">
           {getInitials(userName)}
         </span>
         <span className="hidden shrink-0 text-primary-content/70 sm:block">

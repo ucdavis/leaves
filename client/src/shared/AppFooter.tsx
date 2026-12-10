@@ -32,7 +32,7 @@ export function AppFooter() {
             >
               CRU
             </a>
-            <span className="mx-2 text-base-content/40">|</span>
+            <span className="mx-2 text-base-content/70">|</span>
             <a
               className="underline"
               href="https://aggieservice.ucdavis.edu/s/"

@@ -15,7 +15,7 @@ export const Route = createFileRoute('/(authenticated)/admin/')({
           className="loading loading-spinner loading-lg text-primary"
         />
         <div>
-          <h2 className="text-lg font-semibold text-[var(--admin-blue)]">
+          <h2 className="text-lg font-semibold text-primary">
             Loading status data
           </h2>
         </div>

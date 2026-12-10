@@ -1,4 +1,9 @@
-import { type ComponentType, useEffect, type ReactNode, type SVGProps } from 'react';
+import {
+  type ComponentType,
+  useEffect,
+  type ReactNode,
+  type SVGProps,
+} from 'react';
 
 type ToastTone = 'success' | 'error';
 
@@ -9,10 +14,10 @@ const toneClasses: Record<
   }
 > = {
   error: {
-    panel: 'bg-error text-error-content',
+    panel: 'alert-error',
   },
   success: {
-    panel: 'bg-success text-success-content',
+    panel: 'alert-success',
   },
 };
 
@@ -41,13 +46,9 @@ export function Toast({
   }, [autoDismissMs, onDismiss]);
 
   return (
-    <div
-      aria-live="polite"
-      className={className}
-      role="status"
-    >
+    <div aria-live="polite" className={className} role="status">
       <div
-        className={`flex items-start gap-3 rounded-lg px-5 py-4 text-sm font-semibold shadow-lg ${toneClasses[tone].panel}`}
+        className={`alert alert-soft flex items-start gap-3 rounded-lg px-5 py-4 text-sm font-semibold shadow-lg ${toneClasses[tone].panel}`}
       >
         <Icon className="mt-0.5 h-5 w-5 shrink-0" />
         <span className="flex-1">{children}</span>

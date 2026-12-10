@@ -68,11 +68,11 @@ export const AuthenticatedShell = ({ children }: { children: ReactNode }) => {
         }
       >
         <span className="block truncate text-sm font-semibold">{userName}</span>
-        <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-secondary">
+        <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-primary-content/85">
           SIGNED IN
         </span>
       </span>
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-primary">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-secondary-content">
         {initials || '?'}
       </span>
     </>
@@ -90,10 +90,10 @@ export const AuthenticatedShell = ({ children }: { children: ReactNode }) => {
                 src="/leaves-logo.svg"
               />
               <div className="leading-tight">
-                <div className="text font-semibold uppercase text-secondary">
+                <div className="text font-semibold uppercase text-primary-content">
                   Leaves
                 </div>
-                <div className="hidden text-sm text-primary-content/80 uppercase sm:block">
+                <div className="hidden text-sm text-primary-content/85 uppercase sm:block">
                   CAES Administrative workspace
                 </div>
               </div>
@@ -108,7 +108,7 @@ export const AuthenticatedShell = ({ children }: { children: ReactNode }) => {
               />
             ) : user.isEmulating ? (
               <details className="dropdown dropdown-end">
-                <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg text-right focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-secondary [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg text-right focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-content [&::-webkit-details-marker]:hidden">
                   {userIdentity}
                   <span aria-hidden="true" className="text-primary-content/70">
                     ▾
@@ -145,7 +145,7 @@ export const AuthenticatedShell = ({ children }: { children: ReactNode }) => {
               >
                 <span>{item.label}</span>
                 {item.to === '/approvals' && pendingApprovalCount > 0 ? (
-                  <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-bold text-primary">
+                  <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs font-bold text-secondary-content">
                     {pendingApprovalCount}
                   </span>
                 ) : null}

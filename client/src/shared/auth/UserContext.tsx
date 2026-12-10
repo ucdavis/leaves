@@ -26,7 +26,7 @@ export const UserProvider = ({ children }: { children: React.ReactNode }) => {
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <div className="alert alert-error max-w-md">
+        <div className="alert alert-error alert-soft max-w-md">
           <svg
             className="h-6 w-6 shrink-0 stroke-current"
             fill="none"

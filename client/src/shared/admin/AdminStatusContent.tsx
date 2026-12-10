@@ -1,12 +1,14 @@
+import {
+  CheckCircleIcon,
+  ExclamationTriangleIcon,
+} from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
 import type { AdminStatusSnapshot } from '@/queries/adminStatus.ts';
 import type { AdminDataSource } from '@/shared/admin/adminData.ts';
 import {
   freshnessStatusBadgeColors,
   issueToneDotColors,
-  statusTextColors,
 } from '@/shared/statusColors.ts';
-import { AdminMetricCard } from './AdminMetricCard.tsx';
 
 const dataSourceCopy: Record<
   string,
@@ -44,23 +46,44 @@ export function AdminStatusContent({
   departmentsMissingChairs: number;
   statusSnapshot: AdminStatusSnapshot;
 }) {
+  const assignmentStatuses = [
+    {
+      label: 'Departments missing chairs',
+      missingCount: departmentsMissingChairs,
+      summary: `${departmentCount - departmentsMissingChairs} of ${departmentCount} departments assigned`,
+    },
+    {
+      label: 'Clusters missing CAOs',
+      missingCount: clustersMissingCaos,
+      summary: `${clusterCount - clustersMissingCaos} of ${clusterCount} clusters assigned`,
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <section className="grid gap-4 lg:grid-cols-2">
-        <AdminMetricCard
-          accent={departmentsMissingChairs > 0 ? statusTextColors.warning : statusTextColors.success}
-          label="Departments Missing Chairs"
-          subtitle={`${departmentCount - departmentsMissingChairs} of ${departmentCount} departments assigned`}
-          value={String(departmentsMissingChairs)}
-          variant="summary"
-        />
-        <AdminMetricCard
-          accent={clustersMissingCaos > 0 ? statusTextColors.warning : statusTextColors.success}
-          label="Clusters Missing CAOs"
-          subtitle={`${clusterCount - clustersMissingCaos} of ${clusterCount} clusters assigned`}
-          value={String(clustersMissingCaos)}
-          variant="summary"
-        />
+        {assignmentStatuses.map(({ label, missingCount, summary }) => {
+          const hasMissingAssignments = missingCount > 0;
+          const Icon = hasMissingAssignments
+            ? ExclamationTriangleIcon
+            : CheckCircleIcon;
+
+          return (
+            <div
+              className={`alert alert-soft items-start ${hasMissingAssignments ? 'alert-warning' : 'alert-success'}`}
+              key={label}
+              role="status"
+            >
+              <Icon aria-hidden="true" className="h-6 w-6 shrink-0" />
+              <div>
+                <h2 className="font-semibold">
+                  {label}: {missingCount}
+                </h2>
+                <p className="mt-1">{summary}</p>
+              </div>
+            </div>
+          );
+        })}
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[1.25fr_0.9fr]">
@@ -169,12 +192,12 @@ function FreshnessRow({
         </div>
       </div>
       <div className="sm:text-right">
-        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>
+        <span
+          className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${tone}`}
+        >
           {status}
         </span>
-        <div className="mt-2 text-sm text-base-content/70">
-          {updatedLabel}
-        </div>
+        <div className="mt-2 text-sm text-base-content/70">{updatedLabel}</div>
       </div>
     </div>
   );
