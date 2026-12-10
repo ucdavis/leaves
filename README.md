@@ -207,6 +207,14 @@ The VS Code flow intentionally uses the `http-cli` launch profile instead of the
 - Alternatively, target the project directly with `dotnet test tests/server.tests/server.tests.csproj`.
 - Ordinary runs do not require SQL Server and skip the sandbox-only faculty-view migration test. To run it, start `./dev/sandbox`, then execute the test inside its app container with `LEAVES_SANDBOX_TESTS=1`. Tear down the sandbox afterward.
 
+### Accessibility checks
+
+Run `npm run check:a11y` for Playwright and axe journeys in an isolated seeded
+sandbox. The suite covers Faculty, Chair, CAO, and Admin workflows, keyboard
+interactions, and narrow layouts. Local runs fail on violations; CI reports
+violations as warnings while setup, scan and interaction errors fail the job.
+See [setup, reports, coverage and manual review](docs/ACCESSIBILITY.md).
+
 ## Updating Dependencies
 
 ### Client

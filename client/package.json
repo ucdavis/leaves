@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
-    "test:watch": "vitest --watch"
+    "test:watch": "vitest --watch",
+    "test:a11y": "playwright test"
   },
   "dependencies": {
     "@floating-ui/react": "^0.27.20",
@@ -27,7 +28,9 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@nkzw/eslint-config": "^3.0.3",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.1.14",
     "@tanstack/eslint-plugin-query": "^5.91.0",
     "@tanstack/eslint-plugin-router": "^1.132.31",

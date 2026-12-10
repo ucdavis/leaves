@@ -13,14 +13,14 @@ echo "📦 Restoring .NET tools and packages..."
 
 # Install root npm dependencies (for npm-run-all, etc.)
 echo "📦 Installing root dependencies..."
-npm install
+# Restore the committed dependency tree without rewriting host-owned lockfiles.
+npm ci
 
 # Install frontend dependencies
 echo "📦 Installing client dependencies..."
-(cd client && npm install)
+(cd client && npm ci)
 
-# Make EF helper scripts executable
-echo "⚙️ Making EF helper scripts executable..."
-chmod +x server.core/*.sh
+# EF helper scripts are already tracked as executable. The container user may
+# read a host-owned checkout without permission to change its file modes.
 
 echo "✅ Dev container setup complete."
