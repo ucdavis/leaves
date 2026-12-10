@@ -10,8 +10,28 @@ if [[ "${1:-}" == "--name" ]]; then
   shift 2
 fi
 if [[ "${1:-}" == "--" ]]; then shift; fi
+if ! command -v docker >/dev/null 2>&1; then
+  echo 'Error: check:a11y requires Docker on the host. Inside an app container, use test:a11y against a disposable seeded app.' >&2
+  exit 2
+fi
 mkdir -p output/playwright
 readonly STATUS_FILE="$(mktemp "$REPO_ROOT/output/playwright/sandbox-XXXXXX")"
+
+# Status validates the name and derives the exact Compose project without starting it.
+# Reject retained volumes and networks too: an absent app may still have saved data.
+if ! ./dev/sandbox status --name "$sandbox_name" --json > "$STATUS_FILE"; then
+  rm -f "$STATUS_FILE"
+  exit 2
+fi
+project="$(node -e 'const fs=require("node:fs"); process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).project)' "$STATUS_FILE")" || { rm -f "$STATUS_FILE"; exit 2; }
+containers="$(docker ps --all --quiet --filter "label=com.docker.compose.project=$project")" || { rm -f "$STATUS_FILE"; exit 2; }
+volumes="$(docker volume ls --quiet --filter "label=com.docker.compose.project=$project")" || { rm -f "$STATUS_FILE"; exit 2; }
+networks="$(docker network ls --quiet --filter "label=com.docker.compose.project=$project")" || { rm -f "$STATUS_FILE"; exit 2; }
+if [[ -n "$containers$volumes$networks" ]]; then
+  echo "Error: Sandbox '$sandbox_name' already has Docker resources. Choose a fresh --name; existing data was left untouched." >&2
+  rm -f "$STATUS_FILE"
+  exit 2
+fi
 
 cleanup() {
   local result=$?
@@ -32,6 +52,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# CI's fallback teardown must not run when the existing-project guard rejects a name.
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  printf 'sandbox_owned=true\n' >> "$GITHUB_OUTPUT"
+fi
 ./dev/sandbox up --name "$sandbox_name" --json > "$STATUS_FILE"
 A11Y_BASE_URL="$(node -e 'const fs=require("node:fs"); const state=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(state.state!=="healthy" || !state.appUrl) process.exit(1); process.stdout.write(state.appUrl)' "$STATUS_FILE")"
 export A11Y_BASE_URL

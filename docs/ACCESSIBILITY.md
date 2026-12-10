@@ -25,6 +25,9 @@ Pass Playwright arguments after `--`, for example:
 ./dev/check-accessibility -- --grep 'chair'
 ```
 
+An explicit `--name` must be unused. The runner rejects existing containers,
+volumes or networks before enabling automatic teardown, preserving saved sandbox data.
+
 To use an already running disposable sandbox:
 
 ```bash

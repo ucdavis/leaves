@@ -45,6 +45,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
       - name: Run accessibility journeys in a disposable sandbox
+        id: scan
         run: ./dev/check-accessibility --name a11y-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload accessibility evidence
         if: ${{ !cancelled() && hashFiles('output/playwright/report/index.html') != '' }}
@@ -56,5 +57,5 @@ jobs:
             output/playwright/summary.md
           retention-days: 14
       - name: Ensure sandbox teardown
-        if: always()
+        if: ${{ always() && steps.scan.outputs.sandbox_owned == 'true' }}
         run: ./dev/sandbox down --name a11y-${{ github.run_id }}-${{ github.run_attempt }}
