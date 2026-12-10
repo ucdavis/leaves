@@ -93,7 +93,9 @@ export function LocalRoleSwitcher({
         type="button"
       >
         <span className="sr-only">Open local role switcher for</span>
-        <div className={isEmulating ? 'min-w-0' : 'hidden min-w-0 sm:block'}>
+        <div
+          className={isEmulating ? 'min-w-0' : 'sr-only min-w-0 sm:not-sr-only'}
+        >
           <div className="truncate text-sm font-semibold leading-tight">
             {displayName}
           </div>
