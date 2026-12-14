@@ -125,7 +125,14 @@ afterEach(() => {
   queryClient?.clear();
 });
 
-function renderDepartments() {
+function renderDepartments(
+  departments: Array<
+    Omit<(typeof response.departments)[number], 'chairUserId'> & {
+      chairName?: string;
+      chairUserId: string | null;
+    }
+  > = response.departments
+) {
   server.use(
     http.get('/api/user/me', () =>
       HttpResponse.json({
@@ -140,6 +147,7 @@ function renderDepartments() {
       HttpResponse.json({
         ...response,
         caoUsers: response.caoUsers.filter((user) => user.id === 'current'),
+        departments,
       })
     ),
     http.get('/api/admin/departments/cao-candidates', () =>
@@ -183,6 +191,25 @@ test('department roster includes faculty admins and CAOs, and excludes directory
   expect(within(roster).queryByText(/Staff/)).not.toBeInTheDocument();
 });
 
+test('assigned chair outside the accrual roster is displayed without joining the roster or picker', async () => {
+  renderDepartments([
+    {
+      ...response.departments[0],
+      chairName: 'Non-accruing Chair',
+      chairUserId: 'nonaccruing',
+    },
+  ]);
+  expect(
+    await screen.findByText('Chair: Non-accruing Chair')
+  ).toBeInTheDocument();
+  expect(screen.getByText('3 active users')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Linked users' }));
+  const roster = await screen.findByRole('table');
+  expect(
+    within(roster).queryByText('Non-accruing Chair')
+  ).not.toBeInTheDocument();
+});
+
 test('inactive department code opens a support prompt when adding a department', async () => {
   server.use(
     http.post('/api/admin/departments', () =>
@@ -210,7 +237,9 @@ test('inactive department code opens a support prompt when adding a department',
   expect(
     within(dialog).getByText('Department code is inactive')
   ).toBeInTheDocument();
-  expect(within(dialog).getByText('FORMER', { exact: false })).toBeInTheDocument();
+  expect(
+    within(dialog).getByText('FORMER', { exact: false })
+  ).toBeInTheDocument();
   expect(
     within(dialog).getByRole('link', { name: 'Contact Support' })
   ).toHaveAttribute('href', 'https://aggieservice.ucdavis.edu/s/');

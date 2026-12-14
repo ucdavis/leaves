@@ -228,7 +228,8 @@ public class UserService : IUserService
                 person.IamId.Trim() == iamId &&
                 person.IsEmployee == true &&
                 person.IsFaculty == true);
-        var isChair = hasCurrentAccrualBalance && await _dbContext.DepartmentChairAssignments
+        // Approval duties do not require the chair to have tracked leave balances.
+        var isChair = await _dbContext.DepartmentChairAssignments
             .AsNoTracking()
             .AnyAsync(assignment =>
                 assignment.IamId.Trim() == iamId &&

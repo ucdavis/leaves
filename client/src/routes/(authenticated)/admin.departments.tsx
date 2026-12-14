@@ -444,9 +444,11 @@ function AdminDepartmentsRoute() {
                 return (
                   <DepartmentRow
                     chairName={
+                      department.chairName ??
                       facultyUsers.find(
                         (user) => user.id === department.chairUserId
-                      )?.name ?? null
+                      )?.name ??
+                      null
                     }
                     department={department}
                     key={department.id}
@@ -471,9 +473,11 @@ function AdminDepartmentsRoute() {
               {unassignedDepartments.map((department) => (
                 <DepartmentRow
                   chairName={
+                    department.chairName ??
                     facultyUsers.find(
                       (user) => user.id === department.chairUserId
-                    )?.name ?? null
+                    )?.name ??
+                    null
                   }
                   department={department}
                   key={department.id}

@@ -107,10 +107,17 @@ public sealed class AdminDirectoryService
                     department.DepartmentCode.Trim(),
                     out var chairAssignment);
                 var chairUserId = chairAssignment?.IamId.Trim();
+                string? chairName = null;
+                if (chairUserId != null)
+                {
+                    directoryData.ChairNamesByIamId?.TryGetValue(chairUserId, out chairName);
+                    chairName = NullIfWhiteSpace(chairName) ?? chairUserId;
+                }
 
                 return new AdminDepartmentResponse(
                     ApprovalMode: department.WorkflowMode == WorkflowMode.ApprovalRequired ? "approval" : "auto",
                     ChairUserId: chairUserId,
+                    ChairName: chairName,
                     ClusterId: department.ClusterId?.ToString(),
                     Code: department.DepartmentCode,
                     Id: department.DepartmentCode,
@@ -316,7 +323,8 @@ public sealed record AdminDepartmentResponse(
     string Code,
     string Id,
     string Name,
-    IReadOnlyList<DepartmentRoutingEmailResponse> RoutingEmails);
+    IReadOnlyList<DepartmentRoutingEmailResponse> RoutingEmails,
+    string? ChairName = null);
 
 public sealed record DepartmentRoutingEmailResponse(string Address, string Id, string Kind);
 

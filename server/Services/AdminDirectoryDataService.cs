@@ -26,6 +26,19 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
         var currentChairAssignmentsByDepartment = await GetCurrentChairAssignmentsByDepartmentAsync(today, cancellationToken);
         var currentCaoAssignmentsByCluster = await GetCurrentCaoAssignmentsByClusterAsync(today, cancellationToken);
 
+        var chairIamIds = currentChairAssignmentsByDepartment.Values
+            .Select(assignment => assignment.IamId.Trim())
+            .Distinct()
+            .ToArray();
+        var chairPeople = await _db.People
+            .Where(person => chairIamIds.Contains(person.IamId.Trim()))
+            .Select(person => new { person.IamId, person.FullName })
+            .ToListAsync(cancellationToken);
+        var chairNamesByIamId = chairPeople.ToDictionary(
+            person => person.IamId.Trim(),
+            person => person.FullName,
+            StringComparer.OrdinalIgnoreCase);
+
         return new AdminDirectoryData(
             AppUsers: coreData.AppUsers,
             Clusters: coreData.Clusters,
@@ -34,7 +47,8 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
             CurrentFaculty: coreData.CurrentFaculty,
             CurrentOverridesById: currentOverridesById,
             Departments: coreData.Departments,
-            AdminIamIds: coreData.AdminIamIds);
+            AdminIamIds: coreData.AdminIamIds,
+            ChairNamesByIamId: chairNamesByIamId);
     }
 
     public async Task<IReadOnlyList<CaoDirectoryEmployee>> LoadCaoEmployeesAsync(
@@ -352,7 +366,8 @@ public sealed record AdminDirectoryData(
     IReadOnlyList<CurrentFacultyWithAccrual> CurrentFaculty,
     IReadOnlyDictionary<int, EmployeeReportingDepartmentOverride> CurrentOverridesById,
     IReadOnlyList<Department> Departments,
-    IReadOnlySet<string> AdminIamIds);
+    IReadOnlySet<string> AdminIamIds,
+    IReadOnlyDictionary<string, string?>? ChairNamesByIamId = null);
 
 public sealed record AdminStatusDirectoryData(
     IReadOnlyList<Cluster> Clusters,
