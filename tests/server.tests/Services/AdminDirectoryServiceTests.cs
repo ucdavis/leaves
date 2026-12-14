@@ -6,6 +6,33 @@ namespace Server.Tests.Services;
 
 public class AdminDirectoryServiceTests
 {
+    [Theory]
+    [InlineData("Non-accruing Chair", "Non-accruing Chair")]
+    [InlineData(null, "testchair")]
+    public async Task Department_chair_display_does_not_require_accruals(string? fullName, string expectedName)
+    {
+        using var db = TestDbContextFactory.CreateInMemory();
+        db.Set<Person>().Add(new Person
+        {
+            IamId = "testchair", IsEmployee = true, IsFaculty = true, FullName = fullName,
+        });
+        db.Departments.Add(new Department { DepartmentCode = "DEPT", DepartmentName = "Department" });
+        db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
+        {
+            IamId = "testchair", DepartmentCode = "DEPT",
+            EffectiveStartDate = DateOnly.FromDateTime(DateTime.UtcNow), CreatedByAppUserId = 1,
+        });
+        await db.SaveChangesAsync();
+
+        var response = await new AdminDirectoryService(new AdminDirectoryDataService(db))
+            .GetDepartmentsAsync(default);
+
+        response.Departments.Single().ChairUserId.Should().Be("testchair");
+        response.Departments.Single().ChairName.Should().Be(expectedName);
+        response.FacultyUsers.Should().BeEmpty();
+        db.EmployeeAccrualBalances.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Cao_identity_loading_is_limited_to_requested_employees_regardless_of_faculty_status()
     {

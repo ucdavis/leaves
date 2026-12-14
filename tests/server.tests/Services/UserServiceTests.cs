@@ -224,7 +224,7 @@ public class UserServiceTests
     }
 
     [Fact]
-    public async Task GetRolesForUser_omits_faculty_and_chair_without_a_current_accrual_balance()
+    public async Task GetRolesForUser_grants_chair_but_not_faculty_without_an_accrual_balance()
     {
         using var db = TestDbContextFactory.CreateInMemory();
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -238,7 +238,44 @@ public class UserServiceTests
         var service = new UserService(NullLogger<UserService>.Instance, db);
 
         (await service.GetRolesForUser(user.EntraObjectId.ToString()))
-            .Should().BeEmpty();
+            .Should().BeEquivalentTo(["Chair"]);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("expired")]
+    [InlineData("future")]
+    [InlineData("closed")]
+    [InlineData("inactive-department")]
+    [InlineData("inactive-cluster")]
+    public async Task GetRolesForUser_does_not_grant_chair_without_a_valid_assignment(string state)
+    {
+        using var db = TestDbContextFactory.CreateInMemory();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        AddRoleAssignmentScope(db);
+        var user = AddDirectoryUser(db, "noaccrual", hasAccrualBalance: false);
+        await db.SaveChangesAsync();
+        if (state != "missing")
+        {
+            db.DepartmentChairAssignments.Add(CreateChairAssignment(
+                user.IamId, user.Id,
+                state == "future" ? today.AddDays(1) : today.AddDays(-1),
+                state == "expired" ? today : null,
+                state == "closed" ? DateTime.UtcNow : null));
+        }
+        if (state == "inactive-department")
+        {
+            db.Departments.Single().IsActive = false;
+        }
+        if (state == "inactive-cluster")
+        {
+            db.Clusters.Single().IsActive = false;
+        }
+        await db.SaveChangesAsync();
+
+        var service = new UserService(NullLogger<UserService>.Instance, db);
+
+        (await service.GetRolesForUser(user.EntraObjectId.ToString())).Should().BeEmpty();
     }
 
     private static AppUser AddDirectoryUser(

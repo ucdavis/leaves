@@ -122,8 +122,7 @@ public sealed class FacultyController : ApiControllerBase
     private static bool CanAccessFacultyWorkspace(ClaimsPrincipal principal)
     {
         return principal.FindAll(ClaimTypes.Role).Any(roleClaim =>
-            roleClaim.Value.Equals("faculty", StringComparison.OrdinalIgnoreCase) ||
-            roleClaim.Value.Equals("chair", StringComparison.OrdinalIgnoreCase));
+            roleClaim.Value.Equals("faculty", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool CanAccessApprovalWorkspace(ClaimsPrincipal principal)

@@ -7,10 +7,7 @@ export const ROLE_NAMES = {
 
 export type AppRole = (typeof ROLE_NAMES)[keyof typeof ROLE_NAMES];
 
-const FACULTY_WORKSPACE_ROLES = new Set<AppRole>([
-  ROLE_NAMES.faculty,
-  ROLE_NAMES.chair,
-]);
+const FACULTY_WORKSPACE_ROLES = new Set<AppRole>([ROLE_NAMES.faculty]);
 
 const APPROVAL_WORKSPACE_ROLES = new Set<AppRole>([
   ROLE_NAMES.cao,

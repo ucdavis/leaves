@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Server.Core.Data;
 using Server.Core.Domain;
@@ -10,6 +11,44 @@ namespace Server.Tests.Services;
 
 public class FacultyDashboardServiceTests
 {
+    [Theory]
+    [InlineData("DEPT", false)]
+    [InlineData("OTHER", true)]
+    public async Task Nonaccruing_chair_can_view_only_assigned_department_faculty(string targetDepartment, bool forbidden)
+    {
+        using var db = new FacultyViewTestContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"FacultyView_{Guid.NewGuid():N}").Options);
+        var chair = new AppUser { IamId = "chair", EntraObjectId = Guid.NewGuid() };
+        db.AppUsers.Add(chair);
+        db.Departments.AddRange(
+            new Department { DepartmentCode = "DEPT", DepartmentName = "Department" },
+            new Department { DepartmentCode = "OTHER", DepartmentName = "Other Department" });
+        db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
+        {
+            IamId = chair.IamId, DepartmentCode = "DEPT", CreatedByAppUserId = 1,
+            EffectiveStartDate = DateOnly.FromDateTime(DateTime.UtcNow),
+        });
+        db.Set<CurrentFacultyWithAccrual>().Add(new CurrentFacultyWithAccrual
+        {
+            IamId = "faculty", DisplayName = "Faculty", IsFaculty = true,
+            ResolvedReportingDepartmentCode = targetDepartment,
+        });
+        await db.SaveChangesAsync();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier, chair.EntraObjectId.ToString()),
+            new Claim(ClaimTypes.Role, "Chair"),
+        ], "Test"));
+
+        var result = await CreateService(db).GetDashboardForViewerAsync(principal, "faculty", default);
+
+        result.IsForbidden.Should().Be(forbidden);
+        if (!forbidden)
+        {
+            result.Dashboard.Should().NotBeNull();
+        }
+        db.EmployeeAccrualBalances.Should().BeEmpty();
+    }
+
     [Theory]
     [MemberData(nameof(VacationAvailabilityCases))]
     public void Vacation_availability_uses_FY_job_codes_or_a_positive_current_vacation_balance(
@@ -162,6 +201,16 @@ public class FacultyDashboardServiceTests
 
         (await service.HasActiveOverlappingLeaveRequestAsync(
             "faculty", [selectedDate], CancellationToken.None)).Should().BeTrue();
+    }
+
+    // Seed view results directly in memory; production keeps these entities keyless.
+    private sealed class FacultyViewTestContext(DbContextOptions<AppDbContext> options) : AppDbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<CurrentFacultyWithAccrual>().HasKey(faculty => faculty.IamId);
+        }
     }
 
     private static FacultyDashboardService CreateService(AppDbContext db) => new(

@@ -61,9 +61,21 @@ public class ApprovalWorkspaceTests
             new Claim(ClaimTypes.Role, "Chair"),
         ], "test"));
 
+        db.EmployeeAccrualBalances.Should().BeEmpty();
+        var leaveRequest = db.LeaveRequests.Single();
+        leaveRequest.ReportingDepartmentCodeSnapshot = "OTHER";
+        await db.SaveChangesAsync();
+        var outOfScope = await service.SubmitDecisionAsync(
+            principal, leaveRequest.Id, new SubmitApprovalDecisionRequest("approved", null), default);
+        outOfScope.Succeeded.Should().BeFalse();
+        leaveRequest.Status.Should().Be(LeaveRequestStatus.PendingApproval);
+        wakeSignal.SignalCount.Should().Be(0);
+        leaveRequest.ReportingDepartmentCodeSnapshot = "DEPT";
+        await db.SaveChangesAsync();
+
         var result = await service.SubmitDecisionAsync(
             principal,
-            db.LeaveRequests.Single().Id,
+            leaveRequest.Id,
             new SubmitApprovalDecisionRequest("approved", null),
             CancellationToken.None);
 
