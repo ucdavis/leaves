@@ -252,8 +252,10 @@ public class AdminDepartmentsControllerWorkflowTests
             .Which.Value.Should().Be("A cluster with that name already exists.");
     }
 
-    [Fact]
-    public async Task UpdateDepartment_to_auto_approve_immediately_approves_each_pending_request_after_confirmation()
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("CAO")]
+    public async Task UpdateDepartment_to_auto_approve_immediately_approves_each_pending_request_after_confirmation(string role)
     {
         await using var db = TestDbContextFactory.CreateInMemory();
         var admin = new AppUser
@@ -303,7 +305,19 @@ public class AdminDepartmentsControllerWorkflowTests
         db.LeaveRequests.Add(request);
         await db.SaveChangesAsync();
 
-        var controller = CreateController(db, admin);
+        if (role == "CAO")
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            db.Clusters.Add(new Cluster { Id = 1, ClusterName = "Cluster" });
+            department.ClusterId = 1;
+            db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
+            {
+                ClusterId = 1, IamId = admin.IamId, CreatedByAppUserId = admin.Id,
+                EffectiveStartDate = today,
+            });
+            await db.SaveChangesAsync();
+        }
+        var controller = CreateController(db, admin, role: role);
 
         var unconfirmedResult = await controller.UpdateDepartment(
             department.DepartmentCode,
@@ -352,7 +366,8 @@ public class AdminDepartmentsControllerWorkflowTests
     private static AdminDepartmentsController CreateController(
         AppDbContext db,
         AppUser admin,
-        string defaultRoutingEmail = "aggieservice@example.test")
+        string defaultRoutingEmail = "aggieservice@example.test",
+        string role = "Admin")
     {
         var queue = new LeaveRequestNotificationQueue(
             db,
@@ -367,7 +382,8 @@ public class AdminDepartmentsControllerWorkflowTests
             {
                 DefaultRoutingEmail = defaultRoutingEmail,
             }),
-            null!)
+            null!,
+            new DepartmentSettingsAccessService(db))
         {
             ControllerContext = new ControllerContext
             {
@@ -375,6 +391,7 @@ public class AdminDepartmentsControllerWorkflowTests
                 {
                     User = new ClaimsPrincipal(new ClaimsIdentity([
                         new Claim(ClaimTypes.NameIdentifier, admin.EntraObjectId.ToString()),
+                        new Claim(ClaimTypes.Role, role),
                     ], "test")),
                 },
             },

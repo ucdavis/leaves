@@ -1,3 +1,4 @@
+using Server.Services;
 using System.Security.Claims;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
@@ -46,7 +47,7 @@ public class AdminDepartmentOverrideTests
         var future = Add(4, 1);
         var expired = Add(5, -1, 0);
         await db.SaveChangesAsync();
-        var controller = new AdminController(db, null!, null!, null!)
+        var controller = new AdminController(db, null!, null!, null!, new DepartmentSettingsAccessService(db))
         {
             ControllerContext = new ControllerContext
             {

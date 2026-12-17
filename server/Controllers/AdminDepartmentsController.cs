@@ -11,7 +11,7 @@ using Server.Services;
 
 namespace Server.Controllers;
 
-[Authorize(Policy = "AdminOnly")]
+[Authorize(Policy = "DepartmentSettings")]
 [Route("api/admin/departments")]
 public sealed class AdminDepartmentsController : ApiControllerBase
 {
@@ -26,6 +26,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
     private readonly IEmailDeliveryWakeSignal _emailDeliveryWakeSignal;
     private readonly DepartmentNotificationOptions _departmentNotificationOptions;
     private readonly IUserService _userService;
+    private readonly DepartmentSettingsAccessService _settingsAccess;
 
     public AdminDepartmentsController(
         AppDbContext db,
@@ -34,7 +35,8 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         ILeaveRequestNotificationQueue notificationQueue,
         IEmailDeliveryWakeSignal emailDeliveryWakeSignal,
         IOptions<DepartmentNotificationOptions> departmentNotificationOptions,
-        IUserService userService)
+        IUserService userService,
+        DepartmentSettingsAccessService settingsAccess)
     {
         _db = db;
         _adminDirectoryDataService = adminDirectoryDataService;
@@ -43,20 +45,24 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         _emailDeliveryWakeSignal = emailDeliveryWakeSignal;
         _departmentNotificationOptions = departmentNotificationOptions.Value;
         _userService = userService;
+        _settingsAccess = settingsAccess;
     }
 
     [HttpGet]
     public async Task<IActionResult> GetDepartmentsAsync(CancellationToken cancellationToken)
     {
-        return Ok(await _adminDirectoryService.GetDepartmentsAsync(cancellationToken));
+        var scope = await _settingsAccess.GetScopeAsync(User, cancellationToken);
+        return Ok(scope.Filter(await _adminDirectoryService.GetDepartmentsAsync(cancellationToken)));
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpGet("cao-candidates")]
     public async Task<IActionResult> SearchCaoCandidatesAsync([FromQuery] string? query, CancellationToken cancellationToken)
     {
         return Ok(await _adminDirectoryService.SearchCaoCandidatesAsync(query, cancellationToken));
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost("clusters")]
     public async Task<IActionResult> CreateCluster([FromBody] CreateClusterRequest request, CancellationToken cancellationToken)
     {
@@ -95,6 +101,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         return NoContent();
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpPatch("clusters/{clusterId:int}")]
     public async Task<IActionResult> UpdateCluster(int clusterId, [FromBody] UpdateClusterRequest request, CancellationToken cancellationToken)
     {
@@ -143,6 +150,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         return NoContent();
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpDelete("clusters/{clusterId:int}")]
     public async Task<IActionResult> DeleteCluster(int clusterId, CancellationToken cancellationToken)
     {
@@ -175,6 +183,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         return NoContent();
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost]
     public async Task<IActionResult> CreateDepartment([FromBody] CreateDepartmentRequest request, CancellationToken cancellationToken)
     {
@@ -281,6 +290,16 @@ public sealed class AdminDepartmentsController : ApiControllerBase
     [HttpPatch("{departmentCode}")]
     public async Task<IActionResult> UpdateDepartment(string departmentCode, [FromBody] UpdateDepartmentRequest request, CancellationToken cancellationToken)
     {
+        if (!await _settingsAccess.CanManageDepartmentAsync(User, departmentCode, cancellationToken))
+        {
+            return Forbid();
+        }
+
+        if (!DepartmentSettingsAccessService.IsAdmin(User) && (request.Name != null || request.ClusterIdSet || request.ClusterId.HasValue))
+        {
+            return Forbid();
+        }
+
         var department = await _db.Departments.FirstOrDefaultAsync(
             item => item.DepartmentCode == departmentCode,
             cancellationToken);
@@ -353,7 +372,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
                 actor = await GetAuthenticatedAppUserAsync(cancellationToken);
                 if (actor == null)
                 {
-                    return ValidationProblem("The authenticated admin must have an AppUser row before pending requests can be approved.");
+                    return ValidationProblem("The authenticated user must have an AppUser row before pending requests can be approved.");
                 }
             }
 
@@ -389,6 +408,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         return NoContent();
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpDelete("{departmentCode}")]
     public async Task<IActionResult> DeleteDepartment(string departmentCode, CancellationToken cancellationToken)
     {
@@ -419,6 +439,11 @@ public sealed class AdminDepartmentsController : ApiControllerBase
     [HttpPost("{departmentCode}/routing-emails")]
     public async Task<IActionResult> AddRoutingEmail(string departmentCode, [FromBody] UpsertRoutingEmailRequest request, CancellationToken cancellationToken)
     {
+        if (!await _settingsAccess.CanManageDepartmentAsync(User, departmentCode, cancellationToken))
+        {
+            return Forbid();
+        }
+
         var department = await _db.Departments.FirstOrDefaultAsync(
             item => item.DepartmentCode == departmentCode,
             cancellationToken);
@@ -443,7 +468,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
             var adminUserId = await GetAuthenticatedAppUserId(cancellationToken);
             if (adminUserId == null)
             {
-                return ValidationProblem("The authenticated admin must have an AppUser row before routing emails can be updated.");
+                return ValidationProblem("The authenticated user must have an AppUser row before routing emails can be updated.");
             }
 
             existing = new DepartmentEmailRouting
@@ -478,6 +503,11 @@ public sealed class AdminDepartmentsController : ApiControllerBase
     [HttpDelete("{departmentCode}/routing-emails/{id:int}")]
     public async Task<IActionResult> RemoveRoutingEmail(string departmentCode, int id, CancellationToken cancellationToken)
     {
+        if (!await _settingsAccess.CanManageDepartmentAsync(User, departmentCode, cancellationToken))
+        {
+            return Forbid();
+        }
+
         var routing = await _db.DepartmentEmailRoutings.FirstOrDefaultAsync(
             item => item.Id == id && item.DepartmentCode == departmentCode,
             cancellationToken);
@@ -697,7 +727,7 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         var adminUserId = await GetAuthenticatedAppUserId(cancellationToken);
         if (adminUserId == null)
         {
-            return ValidationProblem("The authenticated admin must have an AppUser row before department chairs can be updated.");
+            return ValidationProblem("The authenticated user must have an AppUser row before department chairs can be updated.");
         }
 
         var normalizedChairUserId = chairUserId?.Trim();
@@ -793,6 +823,11 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         string departmentCode,
         CancellationToken cancellationToken)
     {
+        if (!await _settingsAccess.CanManageDepartmentAsync(User, departmentCode, cancellationToken))
+        {
+            return Forbid();
+        }
+
         var departmentExists = await _db.Departments.AnyAsync(
             department => department.DepartmentCode == departmentCode,
             cancellationToken);

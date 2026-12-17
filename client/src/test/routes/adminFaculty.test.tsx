@@ -1,3 +1,4 @@
+import { UserProvider } from '@/shared/auth/UserContext.tsx';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { userEvent } from '@testing-library/user-event';
@@ -47,6 +48,15 @@ function facultyUser({
 
 function renderRoute(departmentId = 'DEPT') {
   server.use(
+    http.get('/api/user/me', () =>
+      HttpResponse.json({
+        email: '',
+        id: 'admin',
+        isEmulating: false,
+        name: 'Admin',
+        roles: ['Admin'],
+      })
+    ),
     http.get('/api/admin/faculty', () =>
       HttpResponse.json({
         departments: [
@@ -89,7 +99,9 @@ function renderRoute(departmentId = 'DEPT') {
 
   render(
     <QueryClientProvider client={queryClient}>
-      <Component />
+      <UserProvider>
+        <Component />
+      </UserProvider>
     </QueryClientProvider>
   );
 }

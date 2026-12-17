@@ -1,3 +1,6 @@
+import { HttpError } from '@/lib/api.ts';
+import { meQueryOptions } from '@/queries/user.ts';
+import { hasAdminRole } from '@/shared/auth/roleAccess.ts';
 import { getDirectorySearchMessage } from '@/shared/admin/directorySearch.ts';
 import { useId, useState } from 'react';
 import {
@@ -24,6 +27,12 @@ import { tooltipDefinitions } from '@/shared/tooltips.ts';
 import { WarningModal } from '@/shared/WarningModal.tsx';
 
 export const Route = createFileRoute('/(authenticated)/admin/manage-users')({
+  beforeLoad: async ({ context }) => {
+    const user = await context.queryClient.ensureQueryData(meQueryOptions());
+    if (!hasAdminRole(user.roles)) {
+      throw new HttpError(403, '/admin/manage-users');
+    }
+  },
   component: AdminUsersRoute,
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(adminRolesQueryOptions()),

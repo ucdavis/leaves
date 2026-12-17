@@ -131,7 +131,11 @@ function renderDepartments(
       chairName?: string;
       chairUserId: string | null;
     }
-  > = response.departments
+  > = response.departments,
+  roles: string[] = ['Admin'],
+  initialPath = roles.includes('Admin')
+    ? '/admin/departments'
+    : '/settings/departments'
 ) {
   server.use(
     http.get('/api/user/me', () =>
@@ -140,8 +144,19 @@ function renderDepartments(
         id: 'admin',
         isEmulating: false,
         name: 'Test Admin',
-        roles: ['Admin'],
+        roles,
       })
+    ),
+    http.get('/api/approvalworkspace', () =>
+      HttpResponse.json({
+        faculty: [],
+        leaves: [],
+        pendingRequests: [],
+        scope: 'cluster',
+      })
+    ),
+    http.get('/api/admin/faculty', () =>
+      HttpResponse.json({ departments, facultyUsers: response.facultyUsers })
     ),
     http.get('/api/admin/departments', () =>
       HttpResponse.json({
@@ -164,7 +179,7 @@ function renderDepartments(
   const router = createRouter({
     context: { queryClient },
     history: createMemoryHistory({
-      initialEntries: ['/admin/departments'],
+      initialEntries: [initialPath],
     }),
     routeTree,
   });
@@ -174,6 +189,7 @@ function renderDepartments(
       <RouterProvider router={router} />
     </QueryClientProvider>
   );
+  return router;
 }
 
 test('department roster includes faculty admins and CAOs, and excludes directory staff', async () => {
@@ -380,4 +396,228 @@ test('CAO picker keeps results from the current query when an older request fini
     screen.queryByRole('button', { name: /Old match/ })
   ).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /New match/ })).toBeInTheDocument();
+});
+
+test('CAO sees settings and rosters with administrative controls hidden', async () => {
+  renderDepartments(undefined, ['CAO']);
+  expect(
+    await screen.findByRole('heading', { name: 'Department settings' })
+  ).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+    'href',
+    '/settings'
+  );
+  expect(screen.getByRole('link', { name: 'Faculty' })).toHaveAttribute(
+    'href',
+    '/settings/faculty'
+  );
+  expect(screen.getByRole('link', { name: 'Departments' })).toHaveAttribute(
+    'href',
+    '/settings/departments'
+  );
+  expect(screen.getByRole('link', { name: 'Faculty' })).toBeInTheDocument();
+  expect(
+    screen.queryByRole('link', { name: 'Status' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('link', { name: 'Manage Admin' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Edit CAO' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: /Cluster Settings/ })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Add department' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Add cluster' })
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Department settings',
+  });
+  expect(
+    within(dialog).getByRole('combobox', { name: 'Approval mode' })
+  ).toBeEnabled();
+  expect(
+    within(dialog).getByLabelText('Add request notification email')
+  ).toBeEnabled();
+  expect(
+    within(dialog).queryByLabelText('Edit Department name')
+  ).not.toBeInTheDocument();
+  expect(within(dialog).queryByLabelText('Cluster')).not.toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole('button', { name: 'Deactivate department' })
+  ).not.toBeInTheDocument();
+});
+
+test('CAO approval-mode save confirms pending requests and sends only permitted settings', async () => {
+  let saved: unknown;
+  server.use(
+    http.get('/api/admin/departments/DEPT/pending-request-count', () =>
+      HttpResponse.json({ pendingRequestCount: 2 })
+    ),
+    http.patch('/api/admin/departments/DEPT', async ({ request }) => {
+      saved = await request.json();
+      return new HttpResponse(null, { status: 204 });
+    })
+  );
+  renderDepartments(undefined, ['CAO']);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Approval mode' }), {
+    target: { value: 'auto' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  const confirmation = await screen.findByRole('dialog', {
+    name: 'Approve pending requests?',
+  });
+  expect(saved).toBeUndefined();
+  fireEvent.click(
+    within(confirmation).getByRole('button', { name: 'Switch to Auto-approve' })
+  );
+  await waitFor(() =>
+    expect(saved).toEqual({
+      approvalMode: 'auto',
+      approvePendingRequests: true,
+      chairUserIdSet: false,
+      clusterId: null,
+      clusterIdSet: false,
+    })
+  );
+});
+
+test('CAO can assign a department chair through the existing confirmation', async () => {
+  let saved: unknown;
+  server.use(
+    http.patch('/api/admin/departments/DEPT', async ({ request }) => {
+      saved = await request.json();
+      return new HttpResponse(null, { status: 204 });
+    })
+  );
+  renderDepartments(undefined, ['CAO']);
+  fireEvent.click(await screen.findByRole('button', { name: 'Linked users' }));
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'Set chair' }))[0]
+  );
+  const confirmation = await screen.findByRole('dialog', {
+    name: 'Add department chair?',
+  });
+  fireEvent.click(
+    within(confirmation).getByRole('button', { name: 'Add chair' })
+  );
+  await waitFor(() =>
+    expect(saved).toMatchObject({
+      chairUserId: 'faculty',
+      chairUserIdSet: true,
+    })
+  );
+});
+
+test('CAO faculty page is read-only', async () => {
+  renderDepartments(undefined, ['CAO'], '/settings/faculty');
+  expect(
+    await screen.findByRole('heading', { name: 'Faculty roster' })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('cell', { name: 'Faculty faculty' })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('columnheader', { name: 'Actions' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('columnheader', { name: 'Exclude' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('checkbox', {
+      name: 'Show Current Department Overrides',
+    })
+  ).not.toBeInTheDocument();
+});
+
+test('CAO landing page opens departments without loading global status', async () => {
+  const router = renderDepartments(undefined, ['CAO'], '/settings');
+  expect(
+    await screen.findByRole('heading', { name: 'Department settings' })
+  ).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe('/settings/departments');
+});
+
+test.each([
+  '/admin',
+  '/admin/departments',
+  '/admin/faculty',
+  '/admin/manage-users',
+])('CAO cannot navigate directly to %s', async (path) => {
+  renderDepartments(undefined, ['CAO'], path);
+  expect(await screen.findByText('403')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Assign Application Admins' })
+  ).not.toBeInTheDocument();
+});
+
+test('a combined CAO and Admin retains cluster and administrator controls', async () => {
+  renderDepartments(undefined, ['CAO', 'Admin']);
+  expect(
+    await screen.findByRole('button', { name: 'Edit CAO' })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('link', { name: 'Manage Admin' })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: /Cluster Settings/ })
+  ).toBeInTheDocument();
+});
+
+test.each([
+  ['Admin', '/admin/departments'],
+  ['CAO', '/settings/departments'],
+])(
+  '%s roster deep links and back navigation stay in their workspace',
+  async (role, path) => {
+    const router = renderDepartments(
+      undefined,
+      [role],
+      `${path}?peopleFor=DEPT`
+    );
+    const roster = await screen.findByRole('table');
+    expect(within(roster).getByText('Faculty faculty')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Back to departments' })
+    );
+    await screen.findByRole('button', { name: 'Linked users' });
+    expect(router.state.location.pathname).toBe(path);
+    expect(router.state.location.search).toEqual({});
+    fireEvent.click(screen.getByRole('button', { name: 'Linked users' }));
+    await screen.findByRole('table');
+    expect(router.state.location.pathname).toBe(path);
+    expect(router.state.location.search).toEqual({ peopleFor: 'DEPT' });
+  }
+);
+
+test.each([
+  ['Faculty', '/settings'],
+  ['Faculty', '/settings/departments'],
+  ['Faculty', '/settings/faculty'],
+  ['Chair', '/settings'],
+  ['Chair', '/settings/departments'],
+  ['Chair', '/settings/faculty'],
+])('%s cannot access %s without a CAO or Admin role', async (role, path) => {
+  renderDepartments(undefined, [role], path);
+  expect(await screen.findByText('403')).toBeInTheDocument();
+});
+
+test('the settings workspace stays read-only for faculty even when an Admin visits it', async () => {
+  renderDepartments(undefined, ['Admin'], '/settings/faculty');
+  expect(
+    await screen.findByRole('heading', { name: 'Faculty roster' })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('columnheader', { name: 'Exclude' })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Departments' })).toHaveAttribute(
+    'href',
+    '/settings/departments'
+  );
 });

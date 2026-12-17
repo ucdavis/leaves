@@ -46,7 +46,11 @@ export const AuthenticatedShell = ({ children }: { children: ReactNode }) => {
           { label: 'Approvals', to: '/approvals' as const },
         ]
       : []),
-    ...(isAdmin ? [{ label: 'Admin', to: '/admin' as const }] : []),
+    ...(isAdmin
+      ? [{ label: 'Admin', to: '/admin' as const }]
+      : hasCaoRole(user.roles)
+        ? [{ label: 'Settings', to: '/settings' as const }]
+        : []),
     { label: 'Help', to: '/help' as const },
   ];
   const showSecondaryNav = !pathname.startsWith('/admin') || items.length > 1;

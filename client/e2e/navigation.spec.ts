@@ -4,7 +4,10 @@ import { expect, test } from './helpers/test.ts';
 
 const workspaces = {
   admin: { links: ['Admin', 'Help'], path: '/admin' },
-  cao: { links: ['CAO Calendar', 'Approvals', 'Help'], path: '/team-calendar' },
+  cao: {
+    links: ['CAO Calendar', 'Approvals', 'Settings', 'Help'],
+    path: '/team-calendar',
+  },
   chair: {
     links: ['Dashboard', 'History', 'Team Calendar', 'Approvals', 'Help'],
     path: '/dashboard',
