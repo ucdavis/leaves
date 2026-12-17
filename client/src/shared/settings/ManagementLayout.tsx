@@ -44,9 +44,9 @@ export function ManagementLayout({ tabs }: { tabs: readonly ManagementTab[] }) {
           </nav>
         </div>
       </section>
-      <main className="container">
+      <div className="container">
         <Outlet />
-      </main>
+      </div>
     </div>
   );
 }

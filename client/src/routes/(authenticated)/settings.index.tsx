@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/(authenticated)/settings/')({
-  beforeLoad: () => {
+  loader: () => {
     throw redirect({ replace: true, to: '/settings/departments' });
   },
 });

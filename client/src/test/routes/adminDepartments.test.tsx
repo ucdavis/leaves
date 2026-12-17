@@ -196,6 +196,7 @@ test('department roster includes faculty admins and CAOs, and excludes directory
   renderDepartments();
   expect(await screen.findByText('CAO: Staff current CAO')).toBeInTheDocument();
   expect(screen.getByText('3 active users')).toBeInTheDocument();
+  expect(screen.getAllByRole('main')).toHaveLength(1);
   expect(
     screen.getByRole('button', { name: 'Edit Test department chair' })
   ).toBeInTheDocument();
@@ -219,6 +220,7 @@ test('assigned chair outside the accrual roster is displayed without joining the
     await screen.findByText('Chair: Non-accruing Chair')
   ).toBeInTheDocument();
   expect(screen.getByText('3 active users')).toBeInTheDocument();
+  expect(screen.getAllByRole('main')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Linked users' }));
   const roster = await screen.findByRole('table');
   expect(
@@ -604,8 +606,9 @@ test.each([
   ['Chair', '/settings/departments'],
   ['Chair', '/settings/faculty'],
 ])('%s cannot access %s without a CAO or Admin role', async (role, path) => {
-  renderDepartments(undefined, [role], path);
+  const router = renderDepartments(undefined, [role], path);
   expect(await screen.findByText('403')).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(path);
 });
 
 test('the settings workspace stays read-only for faculty even when an Admin visits it', async () => {
