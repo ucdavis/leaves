@@ -1,9 +1,7 @@
 import { CheckIcon } from '@heroicons/react/24/outline';
-import { useState } from 'react';
-import type {
-  ApprovalDecision,
-  ApprovalRequest,
-} from './approvalTypes.ts';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Pagination } from '@/shared/Pagination.tsx';
+import type { ApprovalDecision, ApprovalRequest } from './approvalTypes.ts';
 import {
   formatCompactHours,
   formatDateRange,
@@ -23,15 +21,32 @@ export function PendingApprovalsPanel({
   ) => void;
   requests: ApprovalRequest[];
 }) {
+  const [selectedPage, setSelectedPage] = useState(1);
+  const [comments, setComments] = useState<Record<number, string>>({});
+  const pageSize = 5;
+  const pageCount = Math.ceil(requests.length / pageSize);
+  const page = Math.min(selectedPage, Math.max(1, pageCount));
+  const visibleRequests = requests.slice(
+    (page - 1) * pageSize,
+    page * pageSize
+  );
+
   return (
     <section className="min-w-0 rounded-lg border border-base-300 bg-base-100 p-4 shadow-sm sm:p-6">
       <h1 className="h2 mb-6 text-primary">Pending Approvals</h1>
       {requests.length > 0 ? (
         <div className="space-y-4">
-          {requests.map((request) => (
+          {visibleRequests.map((request) => (
             <ApprovalRequestCard
+              comment={comments[request.id] ?? ''}
               disabled={isSubmitting}
               key={request.id}
+              onCommentChange={(comment) =>
+                setComments((previous) => ({
+                  ...previous,
+                  [request.id]: comment,
+                }))
+              }
               onDecision={onDecision}
               request={request}
             />
@@ -40,16 +55,29 @@ export function PendingApprovalsPanel({
       ) : (
         <NoPendingApprovals />
       )}
+      {pageCount > 1 ? (
+        <Pagination
+          label="Pending approvals pagination"
+          onPageChange={setSelectedPage}
+          page={page}
+          pageCount={pageCount}
+          showPageCount
+        />
+      ) : null}
     </section>
   );
 }
 
 function ApprovalRequestCard({
+  comment,
   disabled = false,
+  onCommentChange,
   onDecision,
   request,
 }: {
+  comment: string;
   disabled?: boolean;
+  onCommentChange: (comment: string) => void;
   onDecision: (
     request: ApprovalRequest,
     decision: ApprovalDecision,
@@ -58,8 +86,22 @@ function ApprovalRequestCard({
   request: ApprovalRequest;
 }) {
   const tone = getLeaveTone(request.leaveType);
-  const [comment, setComment] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const textarea = commentRef.current;
+    if (!textarea) {
+      return;
+    }
+
+    textarea.style.height = '';
+    if (comment) {
+      textarea.style.height = 'auto';
+      const borderHeight = textarea.offsetHeight - textarea.clientHeight;
+      textarea.style.height = `${textarea.scrollHeight + borderHeight}px`;
+    }
+  }, [comment]);
 
   const denyRequest = () => {
     if (!comment.trim()) {
@@ -107,14 +149,14 @@ function ApprovalRequestCard({
               id={`decision-comment-${request.id}`}
               maxLength={2000}
               onChange={(event) => {
-                event.currentTarget.style.height = 'auto';
-                event.currentTarget.style.height = `${event.currentTarget.scrollHeight}px`;
-                setComment(event.target.value);
+                onCommentChange(event.target.value);
                 if (commentError) {
                   setCommentError(null);
                 }
               }}
               placeholder="Add context for the faculty member and leave administrators"
+              ref={commentRef}
+              rows={1}
               value={comment}
             />
             <div className="flex flex-wrap gap-2 sm:flex-none">
