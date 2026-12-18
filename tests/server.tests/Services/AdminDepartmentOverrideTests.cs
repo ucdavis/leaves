@@ -47,7 +47,7 @@ public class AdminDepartmentOverrideTests
         var future = Add(4, 1);
         var expired = Add(5, -1, 0);
         await db.SaveChangesAsync();
-        var controller = new AdminController(db, null!, null!, null!, new DepartmentSettingsAccessService(db))
+        var controller = new AdminController(db, null!, null!, null!)
         {
             ControllerContext = new ControllerContext
             {

@@ -122,11 +122,11 @@ public class AdminDepartmentsControllerWorkflowTests
             });
         await db.SaveChangesAsync();
 
-        var controller = CreateController(db, admin);
+        var controller = CreateSettingsController(db, admin);
 
         var result = await controller.UpdateDepartment(
             "TARGET",
-            new AdminDepartmentsController.UpdateDepartmentRequest(
+            new DepartmentSettingsController.UpdateDepartmentRequest(
                 Name: "Agricultural Sciences",
                 ClusterId: null,
                 ClusterIdSet: false,
@@ -317,11 +317,11 @@ public class AdminDepartmentsControllerWorkflowTests
             });
             await db.SaveChangesAsync();
         }
-        var controller = CreateController(db, admin, role: role);
+        var controller = CreateSettingsController(db, admin, role: role);
 
         var unconfirmedResult = await controller.UpdateDepartment(
             department.DepartmentCode,
-            new AdminDepartmentsController.UpdateDepartmentRequest(
+            new DepartmentSettingsController.UpdateDepartmentRequest(
                 Name: null,
                 ClusterId: null,
                 ClusterIdSet: false,
@@ -336,7 +336,7 @@ public class AdminDepartmentsControllerWorkflowTests
 
         var result = await controller.UpdateDepartment(
             department.DepartmentCode,
-            new AdminDepartmentsController.UpdateDepartmentRequest(
+            new DepartmentSettingsController.UpdateDepartmentRequest(
                 Name: null,
                 ClusterId: null,
                 ClusterIdSet: false,
@@ -369,21 +369,15 @@ public class AdminDepartmentsControllerWorkflowTests
         string defaultRoutingEmail = "aggieservice@example.test",
         string role = "Admin")
     {
-        var queue = new LeaveRequestNotificationQueue(
-            db,
-            NullLogger<LeaveRequestNotificationQueue>.Instance);
         return new AdminDepartmentsController(
             db,
             new AdminDirectoryDataService(db),
             new AdminDirectoryService(new AdminDirectoryDataService(db)),
-            queue,
-            new EmailDeliveryWakeSignal(),
             Options.Create(new DepartmentNotificationOptions
             {
                 DefaultRoutingEmail = defaultRoutingEmail,
             }),
-            null!,
-            new DepartmentSettingsAccessService(db))
+            null!)
         {
             ControllerContext = new ControllerContext
             {
@@ -397,6 +391,21 @@ public class AdminDepartmentsControllerWorkflowTests
             },
         };
     }
+
+    private static DepartmentSettingsController CreateSettingsController(
+        AppDbContext db,
+        AppUser admin,
+        string role = "Admin") => new(
+            db,
+            new AdminDirectoryDataService(db),
+            new AdminDirectoryService(new AdminDirectoryDataService(db)),
+            new LeaveRequestNotificationQueue(db, NullLogger<LeaveRequestNotificationQueue>.Instance),
+            new EmailDeliveryWakeSignal(),
+            null!,
+            new DepartmentSettingsAccessService(db))
+        {
+            ControllerContext = CreateController(db, admin, role: role).ControllerContext,
+        };
 
     private static AppUser CreateAdmin() => new()
     {

@@ -9,51 +9,38 @@ using Server.Services;
 
 namespace Server.Controllers;
 
-[Authorize(Policy = "DepartmentSettings")]
+[Authorize(Policy = "AdminOnly")]
 public sealed class AdminController : ApiControllerBase
 {
     private readonly AppDbContext _db;
     private readonly AdminDirectoryService _adminDirectoryService;
     private readonly AdminStatusService _adminStatusService;
     private readonly IUserService _userService;
-    private readonly DepartmentSettingsAccessService _settingsAccess;
 
     public AdminController(
         AppDbContext db,
         AdminDirectoryService adminDirectoryService,
         AdminStatusService adminStatusService,
-        IUserService userService,
-        DepartmentSettingsAccessService settingsAccess)
+        IUserService userService)
     {
         _db = db;
         _adminDirectoryService = adminDirectoryService;
         _adminStatusService = adminStatusService;
         _userService = userService;
-        _settingsAccess = settingsAccess;
     }
 
-    [Authorize(Policy = "AdminOnly")]
     [HttpGet("status")]
     public async Task<IActionResult> GetStatus(CancellationToken cancellationToken)
     {
         return Ok(await _adminStatusService.GetStatusAsync(cancellationToken));
     }
 
-    [HttpGet("faculty")]
-    public async Task<IActionResult> GetFaculty(CancellationToken cancellationToken)
-    {
-        var scope = await _settingsAccess.GetScopeAsync(User, cancellationToken);
-        return Ok(scope.Filter(await _adminDirectoryService.GetFacultyAsync(cancellationToken)));
-    }
-
-    [Authorize(Policy = "AdminOnly")]
     [HttpGet("faculty/with-overrides")]
     public async Task<IActionResult> GetFacultyWithOverrides(CancellationToken cancellationToken)
     {
         return Ok(await _adminDirectoryService.GetFacultyWithOverridesAsync(cancellationToken));
     }
 
-    [Authorize(Policy = "AdminOnly")]
     [HttpPost("users")]
     public async Task<IActionResult> UpdateUser([FromBody] CreateUserRequest request, CancellationToken cancellationToken)
     {
@@ -91,7 +78,6 @@ public sealed class AdminController : ApiControllerBase
         return NoContent();
     }
 
-    [Authorize(Policy = "AdminOnly")]
     [HttpPatch("users/{id:int}")]
     public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateUserRequest request, CancellationToken cancellationToken)
     {
@@ -141,7 +127,6 @@ public sealed class AdminController : ApiControllerBase
         return NoContent();
     }
 
-    [Authorize(Policy = "AdminOnly")]
     [HttpPatch("users/by-iam/{iamId}")]
     public async Task<IActionResult> UpsertUserByIamId(string iamId, [FromBody] UpdateUserRequest request, CancellationToken cancellationToken)
     {

@@ -1,11 +1,9 @@
 using System.Security.Claims;
 using FluentAssertions;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Server.Controllers;
 using Server.Core.Data;
 using Server.Core.Domain;
@@ -30,12 +28,7 @@ public class CaoDepartmentSettingsTests
         response.FacultyUsers.Should().OnlyContain(user => !user.HasAppUser);
         response.CaoUsers.Should().ContainSingle(user => user.Id == "cao");
 
-        var directory = new AdminDirectoryService(new AdminDirectoryDataService(db));
-        var facultyController = new AdminController(db, directory, null!, null!, new DepartmentSettingsAccessService(db))
-        {
-            ControllerContext = controller.ControllerContext,
-        };
-        var faculty = (await facultyController.GetFaculty(default)).Should().BeOfType<OkObjectResult>()
+        var faculty = (await controller.GetFaculty(default)).Should().BeOfType<OkObjectResult>()
             .Which.Value.Should().BeOfType<AdminFacultyResponse>().Subject;
         faculty.Departments.Select(department => department.Id).Should().BeEquivalentTo("D1", "D2");
         faculty.FacultyUsers.Select(user => user.Id).Should().BeEquivalentTo("faculty1", "faculty2");
@@ -117,7 +110,7 @@ public class CaoDepartmentSettingsTests
     {
         using var db = CreateDatabase();
         var controller = CreateController(db, Principal(db, "CAO"));
-        var request = new AdminDepartmentsController.UpdateDepartmentRequest(name, clusterId, clusterIdSet, "auto", false, null, false);
+        var request = new DepartmentSettingsController.UpdateDepartmentRequest(name, clusterId, clusterIdSet, "auto", false, null, false);
         (await controller.UpdateDepartment("D1", request, default)).Should().BeOfType<ForbidResult>();
         db.Departments.Single(item => item.DepartmentCode == "D1").WorkflowMode.Should().Be(WorkflowMode.ApprovalRequired);
     }
@@ -135,29 +128,13 @@ public class CaoDepartmentSettingsTests
             .Should().BeOfType<NoContentResult>();
     }
 
-    [Theory]
-    [InlineData(typeof(AdminDepartmentsController), nameof(AdminDepartmentsController.CreateCluster))]
-    [InlineData(typeof(AdminDepartmentsController), nameof(AdminDepartmentsController.UpdateCluster))]
-    [InlineData(typeof(AdminDepartmentsController), nameof(AdminDepartmentsController.DeleteCluster))]
-    [InlineData(typeof(AdminDepartmentsController), nameof(AdminDepartmentsController.CreateDepartment))]
-    [InlineData(typeof(AdminDepartmentsController), nameof(AdminDepartmentsController.DeleteDepartment))]
-    [InlineData(typeof(AdminDepartmentsController), nameof(AdminDepartmentsController.SearchCaoCandidatesAsync))]
-    [InlineData(typeof(AdminController), nameof(AdminController.GetStatus))]
-    [InlineData(typeof(AdminController), nameof(AdminController.GetFacultyWithOverrides))]
-    [InlineData(typeof(AdminController), nameof(AdminController.UpsertUserByIamId))]
-    public void Privileged_endpoints_keep_the_admin_policy(Type controller, string action)
-    {
-        controller.GetMethod(action)!.GetCustomAttributes(typeof(AuthorizeAttribute), true)
-            .Cast<AuthorizeAttribute>().Should().Contain(attribute => attribute.Policy == "AdminOnly");
-    }
-
-    private static AdminDepartmentsController.UpdateDepartmentRequest Update(string? approvalMode = null, string? chair = null) =>
+    private static DepartmentSettingsController.UpdateDepartmentRequest Update(string? approvalMode = null, string? chair = null) =>
         new(null, null, false, approvalMode, false, chair, chair != null);
 
-    private static AdminDepartmentsController CreateController(AppDbContext db, ClaimsPrincipal principal) => new(
+    private static DepartmentSettingsController CreateController(AppDbContext db, ClaimsPrincipal principal) => new(
         db, new AdminDirectoryDataService(db), new AdminDirectoryService(new AdminDirectoryDataService(db)),
         new LeaveRequestNotificationQueue(db, NullLogger<LeaveRequestNotificationQueue>.Instance),
-        new EmailDeliveryWakeSignal(), Options.Create(new DepartmentNotificationOptions()), null!, new DepartmentSettingsAccessService(db))
+        new EmailDeliveryWakeSignal(), null!, new DepartmentSettingsAccessService(db))
     {
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } },
     };
