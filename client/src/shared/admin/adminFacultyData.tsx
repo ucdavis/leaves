@@ -1,8 +1,4 @@
-import {
-  createContext,
-  useContext,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import {
   useMutation,
   useQueryClient,
@@ -12,6 +8,7 @@ import {
   adminFacultyQueryOptions,
   updateAdminFacultyUser,
 } from '@/queries/adminFaculty.ts';
+import { ManagementPagePending } from '@/shared/settings/ManagementPagePending.tsx';
 import type {
   AdminDepartment,
   AdminUser,
@@ -24,9 +21,8 @@ type AdminFacultyDataContextValue = {
   updateUser: (userId: string, updates: UpdateUserInput) => Promise<void>;
 };
 
-const AdminFacultyDataContext = createContext<AdminFacultyDataContextValue | null>(
-  null
-);
+const AdminFacultyDataContext =
+  createContext<AdminFacultyDataContextValue | null>(null);
 
 export function AdminFacultyDataProvider({
   children,
@@ -34,7 +30,9 @@ export function AdminFacultyDataProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const { data } = useSuspenseQuery(adminFacultyQueryOptions());
+  const { data, error, fetchStatus } = useSuspenseQuery(
+    adminFacultyQueryOptions()
+  );
 
   const updateUserMutation = useMutation({
     mutationFn: updateAdminFacultyUser,
@@ -44,6 +42,14 @@ export function AdminFacultyDataProvider({
       });
     },
   });
+
+  // Suspense retains cached data after a refetch error, so guard it explicitly.
+  if (fetchStatus !== 'idle') {
+    return <ManagementPagePending subject="faculty" />;
+  }
+  if (error) {
+    throw error;
+  }
 
   return (
     <AdminFacultyDataContext.Provider

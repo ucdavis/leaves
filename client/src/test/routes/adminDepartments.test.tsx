@@ -16,9 +16,13 @@ import {
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mswUtils.ts';
-import { adminDepartmentsQueryOptions } from '@/queries/adminDepartments.ts';
+import {
+  adminDepartmentsQueryOptions,
+  type AdminDepartmentsPageData,
+} from '@/queries/adminDepartments.ts';
 import { routeTree } from '@/routeTree.gen.ts';
 import type { AdminUser } from '@/shared/admin/adminData.ts';
+import { DepartmentsPage } from '@/shared/settings/DepartmentsPage.tsx';
 
 const facultyUser = (id: string, role: AdminUser['role']): AdminUser => ({
   active: true,
@@ -516,6 +520,74 @@ test('CAO can assign a department chair through the existing confirmation', asyn
     })
   );
 });
+
+test.each(['Admin', 'CAO'])(
+  '%s confirms replacing an assigned chair who is absent from the roster',
+  async (role) => {
+    let saved: unknown;
+    const data: AdminDepartmentsPageData = {
+      caoUsers: [],
+      clusters: [],
+      departments: [
+        {
+          ...response.departments[0],
+          approvalMode: 'approval',
+          chairName: 'Transferred Chair',
+          chairUserId: 'transferred-chair',
+        },
+      ],
+      facultyUsers: response.facultyUsers,
+    };
+    server.use(
+      http.get('/api/admin/departments', () => HttpResponse.json(data)),
+      http.patch('/api/admin/departments/DEPT', async ({ request }) => {
+        saved = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    queryClient.setQueryData(adminDepartmentsQueryOptions().queryKey, data);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DepartmentsPage
+          canManageStructure={role === 'Admin'}
+          onCloseRoster={vi.fn()}
+          onOpenRoster={vi.fn()}
+          selectedDepartmentId="DEPT"
+        />
+      </QueryClientProvider>
+    );
+    const roster = screen.getByRole('table');
+    expect(
+      within(roster).queryByText('Transferred Chair')
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(roster).getAllByRole('button', { name: 'Set chair' })[0]
+    );
+    const confirmation = await screen.findByRole('dialog', {
+      name: 'Change department chair?',
+    });
+    expect(
+      within(confirmation).getByText('Transferred Chair', {
+        selector: 'strong',
+      })
+    ).toBeInTheDocument();
+    expect(
+      within(confirmation).queryByRole('button', { name: 'Add chair' })
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(confirmation).getByRole('button', { name: 'Change chair' })
+    );
+    await waitFor(() =>
+      expect(saved).toMatchObject({
+        chairUserId: 'faculty',
+        chairUserIdSet: true,
+      })
+    );
+  }
+);
 
 test('CAO faculty page is read-only', async () => {
   renderDepartments(undefined, ['CAO'], '/settings/faculty');

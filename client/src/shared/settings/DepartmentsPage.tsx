@@ -33,6 +33,7 @@ import {
   PencilSquareIcon,
 } from '@heroicons/react/24/outline';
 import { statusTextColors } from '@/shared/statusColors.ts';
+import { ManagementPagePending } from '@/shared/settings/ManagementPagePending.tsx';
 
 export function DepartmentsPage({
   canManageStructure,
@@ -46,7 +47,9 @@ export function DepartmentsPage({
   selectedDepartmentId?: string;
 }) {
   const queryClient = useQueryClient();
-  const { data } = useSuspenseQuery(adminDepartmentsQueryOptions());
+  const { data, error, fetchStatus } = useSuspenseQuery(
+    adminDepartmentsQueryOptions()
+  );
   const { caoUsers, clusters, departments, facultyUsers } = data;
   const [editingDepartmentId, setEditingDepartmentId] = useState<string | null>(
     null
@@ -78,6 +81,7 @@ export function DepartmentsPage({
   >(null);
   const [pendingChairChange, setPendingChairChange] = useState<{
     currentChairName: string | null;
+    currentChairUserId: string | null;
     departmentId: string;
     departmentName: string;
     nextChairName: string;
@@ -129,6 +133,14 @@ export function DepartmentsPage({
     mutationFn: removeAdminDepartmentRoutingEmail,
     onSuccess: invalidateDepartments,
   });
+
+  // Cached rows must stay hidden until the current scope has been revalidated.
+  if (fetchStatus !== 'idle') {
+    return <ManagementPagePending subject="department" />;
+  }
+  if (error) {
+    throw error;
+  }
 
   const clusterGroups = clusters.map((cluster) => ({
     ...cluster,
@@ -210,11 +222,9 @@ export function DepartmentsPage({
                                 setPendingChairChangeError(null);
                                 setPendingChairChange({
                                   currentChairName:
-                                    departmentUsers.find(
-                                      (departmentUser) =>
-                                        departmentUser.id ===
-                                        selectedDepartment.chairUserId
-                                    )?.name ?? null,
+                                    selectedDepartment.chairName ?? null,
+                                  currentChairUserId:
+                                    selectedDepartment.chairUserId,
                                   departmentId: selectedDepartment.id,
                                   departmentName: selectedDepartment.name,
                                   nextChairName: user.name,
@@ -732,6 +742,7 @@ function DepartmentChairWarningModal({
 }: {
   action: {
     currentChairName: string | null;
+    currentChairUserId: string | null;
     departmentId: string;
     departmentName: string;
     nextChairName: string;
@@ -742,22 +753,23 @@ function DepartmentChairWarningModal({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const title = action.currentChairName
+  const title = action.currentChairUserId
     ? 'Change department chair?'
     : 'Add department chair?';
 
   return (
     <WarningModal
-      confirmLabel={action.currentChairName ? 'Change chair' : 'Add chair'}
+      confirmLabel={action.currentChairUserId ? 'Change chair' : 'Add chair'}
       errorMessage={errorMessage}
       isSaving={isSaving}
       onCancel={onCancel}
       onConfirm={onConfirm}
       title={title}
     >
-      {action.currentChairName ? (
+      {action.currentChairUserId ? (
         <span>
-          This action will replace <strong>{action.currentChairName}</strong>{' '}
+          This action will replace{' '}
+          <strong>{action.currentChairName ?? action.currentChairUserId}</strong>{' '}
           with <strong>{action.nextChairName}</strong> as chair for the{' '}
           <strong>{action.departmentName}</strong> department effective
           immediately.

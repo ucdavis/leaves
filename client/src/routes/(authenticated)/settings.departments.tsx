@@ -8,8 +8,13 @@ export const Route = createFileRoute('/(authenticated)/settings/departments')({
   ...departmentRouteSearchOptions,
   component: DepartmentsRoute,
   loader: ({ context }) =>
-    context.queryClient.ensureQueryData(adminDepartmentsQueryOptions()),
+    context.queryClient.fetchQuery({
+      ...adminDepartmentsQueryOptions(),
+      staleTime: 0,
+    }),
   pendingComponent: () => <ManagementPagePending subject="department" />,
+  pendingMs: 0,
+  shouldReload: true,
 });
 
 function DepartmentsRoute() {
