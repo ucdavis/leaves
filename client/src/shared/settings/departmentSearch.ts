@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 const departmentSearchSchema = z.object({
-  peopleFor: z.string().trim().min(1).optional(),
+  peopleFor: z
+    .union([z.string(), z.number().int()])
+    .transform(String)
+    .pipe(z.string().trim().min(1))
+    .optional(),
 });
 
 export function validateDepartmentSearch(search: Record<string, unknown>) {
