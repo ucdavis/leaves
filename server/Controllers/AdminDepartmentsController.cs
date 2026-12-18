@@ -1,54 +1,35 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Server.Core.Data;
 using Server.Core.Domain;
-using Server.Core.Notification;
-using Server.Helpers;
 using Server.Services;
 
 namespace Server.Controllers;
 
 [Authorize(Policy = "AdminOnly")]
 [Route("api/admin/departments")]
-public sealed class AdminDepartmentsController : ApiControllerBase
+public sealed class AdminDepartmentsController : DepartmentControllerBase
 {
     private const int ClusterNameMaxLength = 100;
     private const int DepartmentCodeMaxLength = 10;
-    private const int DepartmentNameMaxLength = 100;
     private const string InactiveDepartmentCodeConflictCode = "inactive_department_code";
     private readonly AdminDirectoryDataService _adminDirectoryDataService;
     private readonly AdminDirectoryService _adminDirectoryService;
-    private readonly AppDbContext _db;
-    private readonly ILeaveRequestNotificationQueue _notificationQueue;
-    private readonly IEmailDeliveryWakeSignal _emailDeliveryWakeSignal;
     private readonly DepartmentNotificationOptions _departmentNotificationOptions;
-    private readonly IUserService _userService;
 
     public AdminDepartmentsController(
         AppDbContext db,
         AdminDirectoryDataService adminDirectoryDataService,
         AdminDirectoryService adminDirectoryService,
-        ILeaveRequestNotificationQueue notificationQueue,
-        IEmailDeliveryWakeSignal emailDeliveryWakeSignal,
         IOptions<DepartmentNotificationOptions> departmentNotificationOptions,
         IUserService userService)
+        : base(db, adminDirectoryDataService, userService)
     {
-        _db = db;
         _adminDirectoryDataService = adminDirectoryDataService;
         _adminDirectoryService = adminDirectoryService;
-        _notificationQueue = notificationQueue;
-        _emailDeliveryWakeSignal = emailDeliveryWakeSignal;
         _departmentNotificationOptions = departmentNotificationOptions.Value;
-        _userService = userService;
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> GetDepartmentsAsync(CancellationToken cancellationToken)
-    {
-        return Ok(await _adminDirectoryService.GetDepartmentsAsync(cancellationToken));
     }
 
     [HttpGet("cao-candidates")]
@@ -278,117 +259,6 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         return NoContent();
     }
 
-    [HttpPatch("{departmentCode}")]
-    public async Task<IActionResult> UpdateDepartment(string departmentCode, [FromBody] UpdateDepartmentRequest request, CancellationToken cancellationToken)
-    {
-        var department = await _db.Departments.FirstOrDefaultAsync(
-            item => item.DepartmentCode == departmentCode,
-            cancellationToken);
-
-        if (department == null)
-        {
-            return NotFound();
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.Name))
-        {
-            var name = request.Name.Trim();
-            if (name.Length > DepartmentNameMaxLength)
-            {
-                return ValidationProblem($"Department name must be {DepartmentNameMaxLength} characters or fewer.");
-            }
-
-            var duplicateNameExists = await HasActiveDepartmentWithNameAsync(
-                name,
-                department.DepartmentCode,
-                cancellationToken: cancellationToken);
-            if (duplicateNameExists)
-            {
-                return Conflict("An active department with that name already exists.");
-            }
-
-            department.DepartmentName = name;
-        }
-
-        if (request.ClusterIdSet)
-        {
-            if (request.ClusterId.HasValue)
-            {
-                var cluster = await _db.Clusters.FirstOrDefaultAsync(
-                    item => item.Id == request.ClusterId.Value,
-                    cancellationToken);
-                if (cluster == null || !cluster.IsActive)
-                {
-                    return ValidationProblem("Selected cluster does not exist.");
-                }
-            }
-
-            department.ClusterId = request.ClusterId;
-        }
-
-        var approvedPendingRequests = false;
-        if (!string.IsNullOrWhiteSpace(request.ApprovalMode))
-        {
-            if (!TryGetWorkflowMode(request.ApprovalMode, defaultToAuto: false, out var workflowMode))
-            {
-                return ValidationProblem("Approval mode must be auto or approval.");
-            }
-
-            var pendingRequestCount = await _db.LeaveRequests.CountAsync(
-                leaveRequest =>
-                    leaveRequest.ReportingDepartmentCodeSnapshot == department.DepartmentCode &&
-                    leaveRequest.Status == LeaveRequestStatus.PendingApproval,
-                cancellationToken);
-            if (department.WorkflowMode == WorkflowMode.ApprovalRequired &&
-                workflowMode == WorkflowMode.DirectSubmission &&
-                pendingRequestCount > 0 &&
-                !request.ApprovePendingRequests)
-            {
-                return Conflict($"Switching to Auto-approve will approve all {pendingRequestCount} pending requests for this department. Confirm the change before saving.");
-            }
-
-            AppUser? actor = null;
-            if (workflowMode == WorkflowMode.DirectSubmission && pendingRequestCount > 0)
-            {
-                actor = await GetAuthenticatedAppUserAsync(cancellationToken);
-                if (actor == null)
-                {
-                    return ValidationProblem("The authenticated admin must have an AppUser row before pending requests can be approved.");
-                }
-            }
-
-            var now = DateTime.UtcNow;
-            approvedPendingRequests = await ApplyWorkflowModeToPendingRequestsAsync(
-                department,
-                workflowMode,
-                actor,
-                now,
-                cancellationToken);
-        }
-
-        if (request.ChairUserIdSet)
-        {
-            var chairUpdateResult = await UpdateDepartmentChairAssignmentAsync(
-                department.DepartmentCode,
-                request.ChairUserId,
-                cancellationToken);
-            if (chairUpdateResult != null)
-            {
-                return chairUpdateResult;
-            }
-        }
-
-        department.UpdatedUtc = DateTime.UtcNow;
-        await _db.SaveChangesAsync(cancellationToken);
-
-        if (approvedPendingRequests)
-        {
-            _emailDeliveryWakeSignal.Signal();
-        }
-
-        return NoContent();
-    }
-
     [HttpDelete("{departmentCode}")]
     public async Task<IActionResult> DeleteDepartment(string departmentCode, CancellationToken cancellationToken)
     {
@@ -414,208 +284,6 @@ public sealed class AdminDepartmentsController : ApiControllerBase
 
         await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
-    }
-
-    [HttpPost("{departmentCode}/routing-emails")]
-    public async Task<IActionResult> AddRoutingEmail(string departmentCode, [FromBody] UpsertRoutingEmailRequest request, CancellationToken cancellationToken)
-    {
-        var department = await _db.Departments.FirstOrDefaultAsync(
-            item => item.DepartmentCode == departmentCode,
-            cancellationToken);
-
-        if (department == null || !department.IsActive)
-        {
-            return NotFound();
-        }
-
-        var email = request.Address?.Trim();
-        if (string.IsNullOrWhiteSpace(email))
-        {
-            return ValidationProblem("Email address is required.");
-        }
-
-        var existing = await _db.DepartmentEmailRoutings.FirstOrDefaultAsync(
-            item => item.DepartmentCode == departmentCode && item.ToEmail == email,
-            cancellationToken);
-
-        if (existing == null)
-        {
-            var adminUserId = await GetAuthenticatedAppUserId(cancellationToken);
-            if (adminUserId == null)
-            {
-                return ValidationProblem("The authenticated admin must have an AppUser row before routing emails can be updated.");
-            }
-
-            existing = new DepartmentEmailRouting
-            {
-                DepartmentCode = departmentCode,
-                IsActive = true,
-                ToEmail = email,
-                UpdatedByAppUserId = adminUserId.Value,
-                UpdatedUtc = DateTime.UtcNow,
-            };
-
-            _db.DepartmentEmailRoutings.Add(existing);
-        }
-        else
-        {
-            existing.IsActive = true;
-            existing.UpdatedUtc = DateTime.UtcNow;
-        }
-
-        try
-        {
-            await _db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex) when (IsDuplicateDepartmentRoutingEmail(ex))
-        {
-            return Conflict("That routing email already exists for this department.");
-        }
-
-        return NoContent();
-    }
-
-    [HttpDelete("{departmentCode}/routing-emails/{id:int}")]
-    public async Task<IActionResult> RemoveRoutingEmail(string departmentCode, int id, CancellationToken cancellationToken)
-    {
-        var routing = await _db.DepartmentEmailRoutings.FirstOrDefaultAsync(
-            item => item.Id == id && item.DepartmentCode == departmentCode,
-            cancellationToken);
-
-        if (routing == null)
-        {
-            return NotFound();
-        }
-
-        _db.DepartmentEmailRoutings.Remove(routing);
-        await _db.SaveChangesAsync(cancellationToken);
-        return NoContent();
-    }
-
-    private async Task<int?> GetAuthenticatedAppUserId(CancellationToken cancellationToken) =>
-        (await GetAuthenticatedAppUserAsync(cancellationToken))?.Id;
-
-    private async Task<AppUser?> GetAuthenticatedAppUserAsync(CancellationToken cancellationToken)
-    {
-        if (!User.TryGetUserId(out var userId) || !Guid.TryParse(userId, out var entraObjectId))
-        {
-            return null;
-        }
-
-        var appUser = await _db.AppUsers
-            .FirstOrDefaultAsync(user => user.EntraObjectId == entraObjectId, cancellationToken);
-
-        if (appUser != null)
-        {
-            return appUser;
-        }
-
-        await _userService.EnsureUserProfileAsync(
-            User,
-            recordSignIn: false,
-            cancellationToken: cancellationToken);
-
-        return await _db.AppUsers
-            .FirstOrDefaultAsync(user => user.EntraObjectId == entraObjectId, cancellationToken);
-    }
-
-    private async Task<bool> ApplyWorkflowModeToPendingRequestsAsync(
-        Department department,
-        WorkflowMode workflowMode,
-        AppUser? actor,
-        DateTime nowUtc,
-        CancellationToken cancellationToken)
-    {
-        var pendingRequests = await _db.LeaveRequests
-            .Where(request =>
-                request.ReportingDepartmentCodeSnapshot == department.DepartmentCode &&
-                request.Status == LeaveRequestStatus.PendingApproval)
-            .ToListAsync(cancellationToken);
-
-        department.WorkflowMode = workflowMode;
-        foreach (var request in pendingRequests)
-        {
-            request.WorkflowModeSnapshot = workflowMode;
-            request.UpdatedUtc = nowUtc;
-        }
-
-        if (workflowMode != WorkflowMode.DirectSubmission || pendingRequests.Count == 0)
-        {
-            return false;
-        }
-
-        if (actor == null)
-        {
-            throw new InvalidOperationException("An AppUser actor is required to approve pending leave requests.");
-        }
-
-        var requesterIds = pendingRequests.Select(request => request.AppUserId).Distinct().ToArray();
-        var requesters = await _db.AppUsers
-            .Where(user => requesterIds.Contains(user.Id))
-            .ToDictionaryAsync(user => user.Id, cancellationToken);
-
-        foreach (var request in pendingRequests)
-        {
-            if (!requesters.TryGetValue(request.AppUserId, out var requester))
-            {
-                continue;
-            }
-
-            request.Status = LeaveRequestStatus.Approved;
-            _db.LeaveRequestActions.Add(new LeaveRequestAction
-            {
-                LeaveRequestId = request.Id,
-                ActionType = LeaveRequestActionType.Approved,
-                ActorAppUserId = actor.Id,
-                ActorIamId = actor.IamId,
-                ActionAt = nowUtc,
-                Comment = "Approved because the department approval mode changed to Auto-approve.",
-                ReasonCode = LeaveRequestActionReasonCodes.AutoApprovedAfterWorkflowChange,
-                IsSelfAction = false,
-            });
-            await _notificationQueue.QueueDecisionAsync(request, requester, cancellationToken);
-        }
-
-        return true;
-    }
-
-    private Task<bool> HasActiveDepartmentWithNameAsync(
-        string name,
-        string? excludedDepartmentCode,
-        CancellationToken cancellationToken)
-    {
-        var normalizedName = name.ToUpperInvariant();
-        return _db.Departments
-            .IgnoreQueryFilters()
-            .AnyAsync(
-                department =>
-                    department.IsActive &&
-                    department.DepartmentName.ToUpper() == normalizedName &&
-                    (excludedDepartmentCode == null || department.DepartmentCode != excludedDepartmentCode),
-                cancellationToken);
-    }
-
-    private static bool TryGetWorkflowMode(
-        string? approvalMode,
-        bool defaultToAuto,
-        out WorkflowMode workflowMode)
-    {
-        switch (approvalMode?.Trim().ToLowerInvariant())
-        {
-            case null:
-            case "":
-                workflowMode = defaultToAuto ? WorkflowMode.DirectSubmission : default;
-                return defaultToAuto;
-            case "approval":
-                workflowMode = WorkflowMode.ApprovalRequired;
-                return true;
-            case "auto":
-                workflowMode = WorkflowMode.DirectSubmission;
-                return true;
-            default:
-                workflowMode = default;
-                return false;
-        }
     }
 
     private async Task<IActionResult?> UpdateClusterCaoAssignmentAsync(
@@ -689,130 +357,8 @@ public sealed class AdminDepartmentsController : ApiControllerBase
         return null;
     }
 
-    private async Task<IActionResult?> UpdateDepartmentChairAssignmentAsync(
-        string departmentCode,
-        string? chairUserId,
-        CancellationToken cancellationToken)
-    {
-        var adminUserId = await GetAuthenticatedAppUserId(cancellationToken);
-        if (adminUserId == null)
-        {
-            return ValidationProblem("The authenticated admin must have an AppUser row before department chairs can be updated.");
-        }
-
-        var normalizedChairUserId = chairUserId?.Trim();
-        var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
-        var currentAssignment = await _db.DepartmentChairAssignments
-            .Where(item => item.DepartmentCode == departmentCode &&
-                           item.ClosedUtc == null &&
-                           item.EffectiveStartDate <= today &&
-                           (!item.EffectiveEndDateExclusive.HasValue || item.EffectiveEndDateExclusive.Value > today))
-            .OrderByDescending(item => item.EffectiveStartDate)
-            .ThenByDescending(item => item.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (string.IsNullOrWhiteSpace(normalizedChairUserId))
-        {
-            if (currentAssignment != null)
-            {
-                AdminRolesService.CloseDepartmentChairAssignment(currentAssignment, adminUserId.Value, now, today);
-            }
-
-            return null;
-        }
-
-        var isCurrentFacultyInDepartment = await _adminDirectoryDataService.IsCurrentFacultyInDepartmentAsync(
-            normalizedChairUserId,
-            departmentCode,
-            cancellationToken);
-        if (!isCurrentFacultyInDepartment)
-        {
-            return ValidationProblem("Selected chair must be a current faculty member in this department.");
-        }
-
-        if (currentAssignment != null &&
-            string.Equals(currentAssignment.IamId, normalizedChairUserId, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var hasDuplicateActiveAssignment = await HasActiveDepartmentChairAssignmentAsync(
-            departmentCode,
-            normalizedChairUserId,
-            today,
-            cancellationToken,
-            currentAssignment?.Id);
-        if (hasDuplicateActiveAssignment)
-        {
-            return Conflict("That user already has an active department chair assignment for this department.");
-        }
-
-        if (currentAssignment != null)
-        {
-            AdminRolesService.CloseDepartmentChairAssignment(currentAssignment, adminUserId.Value, now, today);
-        }
-
-        _db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
-        {
-            CreatedByAppUserId = adminUserId.Value,
-            CreatedUtc = now,
-            DepartmentCode = departmentCode,
-            EffectiveStartDate = today,
-            IamId = normalizedChairUserId,
-        });
-
-        return null;
-    }
-
-    private Task<bool> HasActiveDepartmentChairAssignmentAsync(
-        string departmentCode,
-        string iamId,
-        DateOnly onDate,
-        CancellationToken cancellationToken,
-        int? excludeAssignmentId = null)
-    {
-        return _db.DepartmentChairAssignments.AnyAsync(
-            assignment => assignment.DepartmentCode == departmentCode &&
-                          assignment.ClosedUtc == null &&
-                          assignment.IamId == iamId &&
-                          assignment.EffectiveStartDate <= onDate &&
-                          (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > onDate) &&
-                          (!excludeAssignmentId.HasValue || assignment.Id != excludeAssignmentId.Value),
-            cancellationToken);
-    }
-
-    private static bool IsDuplicateDepartmentRoutingEmail(DbUpdateException exception)
-    {
-        return exception.InnerException is SqlException sqlException &&
-               (sqlException.Number == 2601 || sqlException.Number == 2627);
-    }
-
-    [HttpGet("{departmentCode}/pending-request-count")]
-    public async Task<IActionResult> GetPendingRequestCount(
-        string departmentCode,
-        CancellationToken cancellationToken)
-    {
-        var departmentExists = await _db.Departments.AnyAsync(
-            department => department.DepartmentCode == departmentCode,
-            cancellationToken);
-        if (!departmentExists)
-        {
-            return NotFound();
-        }
-
-        var pendingRequestCount = await _db.LeaveRequests.CountAsync(
-            request =>
-                request.ReportingDepartmentCodeSnapshot == departmentCode &&
-                request.Status == LeaveRequestStatus.PendingApproval,
-            cancellationToken);
-        return Ok(new { pendingRequestCount });
-    }
-
     public sealed record CreateClusterRequest(string? Name);
     public sealed record UpdateClusterRequest(string? Name, string? CaoUserId, bool CaoUserIdSet);
     public sealed record CreateDepartmentRequest(string? ApprovalMode, int? ClusterId, string? Code, string? Name);
     public sealed record InactiveDepartmentCodeConflictResponse(string Code, string Message);
-    public sealed record UpdateDepartmentRequest(string? Name, int? ClusterId, bool ClusterIdSet, string? ApprovalMode, bool ApprovePendingRequests, string? ChairUserId, bool ChairUserIdSet);
-    public sealed record UpsertRoutingEmailRequest(string? Address);
 }

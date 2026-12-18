@@ -12,13 +12,17 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as authenticatedRouteRouteImport } from './routes/(authenticated)/route'
 import { Route as authenticatedIndexRouteImport } from './routes/(authenticated)/index'
 import { Route as authenticatedTeamCalendarRouteImport } from './routes/(authenticated)/team-calendar'
+import { Route as authenticatedSettingsRouteImport } from './routes/(authenticated)/settings'
 import { Route as authenticatedHistoryRouteImport } from './routes/(authenticated)/history'
 import { Route as authenticatedHelpRouteImport } from './routes/(authenticated)/help'
 import { Route as authenticatedDashboardRouteImport } from './routes/(authenticated)/dashboard'
 import { Route as authenticatedApprovalsRouteImport } from './routes/(authenticated)/approvals'
 import { Route as authenticatedAdminRouteImport } from './routes/(authenticated)/admin'
 import { Route as authenticatedAccessDeniedRouteImport } from './routes/(authenticated)/access-denied'
+import { Route as authenticatedSettingsIndexRouteImport } from './routes/(authenticated)/settings.index'
 import { Route as authenticatedAdminIndexRouteImport } from './routes/(authenticated)/admin.index'
+import { Route as authenticatedSettingsFacultyRouteImport } from './routes/(authenticated)/settings.faculty'
+import { Route as authenticatedSettingsDepartmentsRouteImport } from './routes/(authenticated)/settings.departments'
 import { Route as authenticatedFacultyIamIdRouteImport } from './routes/(authenticated)/faculty.$iamId'
 import { Route as authenticatedAdminStatusRouteImport } from './routes/(authenticated)/admin.status'
 import { Route as authenticatedAdminManageUsersRouteImport } from './routes/(authenticated)/admin.manage-users'
@@ -40,6 +44,11 @@ const authenticatedTeamCalendarRoute =
     path: '/team-calendar',
     getParentRoute: () => authenticatedRouteRoute,
   } as any)
+const authenticatedSettingsRoute = authenticatedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => authenticatedRouteRoute,
+} as any)
 const authenticatedHistoryRoute = authenticatedHistoryRouteImport.update({
   id: '/history',
   path: '/history',
@@ -71,11 +80,29 @@ const authenticatedAccessDeniedRoute =
     path: '/access-denied',
     getParentRoute: () => authenticatedRouteRoute,
   } as any)
+const authenticatedSettingsIndexRoute =
+  authenticatedSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => authenticatedSettingsRoute,
+  } as any)
 const authenticatedAdminIndexRoute = authenticatedAdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => authenticatedAdminRoute,
 } as any)
+const authenticatedSettingsFacultyRoute =
+  authenticatedSettingsFacultyRouteImport.update({
+    id: '/faculty',
+    path: '/faculty',
+    getParentRoute: () => authenticatedSettingsRoute,
+  } as any)
+const authenticatedSettingsDepartmentsRoute =
+  authenticatedSettingsDepartmentsRouteImport.update({
+    id: '/departments',
+    path: '/departments',
+    getParentRoute: () => authenticatedSettingsRoute,
+  } as any)
 const authenticatedFacultyIamIdRoute =
   authenticatedFacultyIamIdRouteImport.update({
     id: '/faculty/$iamId',
@@ -114,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof authenticatedDashboardRoute
   '/help': typeof authenticatedHelpRoute
   '/history': typeof authenticatedHistoryRoute
+  '/settings': typeof authenticatedSettingsRouteWithChildren
   '/team-calendar': typeof authenticatedTeamCalendarRoute
   '/': typeof authenticatedIndexRoute
   '/admin/departments': typeof authenticatedAdminDepartmentsRoute
@@ -121,7 +149,10 @@ export interface FileRoutesByFullPath {
   '/admin/manage-users': typeof authenticatedAdminManageUsersRoute
   '/admin/status': typeof authenticatedAdminStatusRoute
   '/faculty/$iamId': typeof authenticatedFacultyIamIdRoute
+  '/settings/departments': typeof authenticatedSettingsDepartmentsRoute
+  '/settings/faculty': typeof authenticatedSettingsFacultyRoute
   '/admin/': typeof authenticatedAdminIndexRoute
+  '/settings/': typeof authenticatedSettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/access-denied': typeof authenticatedAccessDeniedRoute
@@ -136,7 +167,10 @@ export interface FileRoutesByTo {
   '/admin/manage-users': typeof authenticatedAdminManageUsersRoute
   '/admin/status': typeof authenticatedAdminStatusRoute
   '/faculty/$iamId': typeof authenticatedFacultyIamIdRoute
+  '/settings/departments': typeof authenticatedSettingsDepartmentsRoute
+  '/settings/faculty': typeof authenticatedSettingsFacultyRoute
   '/admin': typeof authenticatedAdminIndexRoute
+  '/settings': typeof authenticatedSettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -147,6 +181,7 @@ export interface FileRoutesById {
   '/(authenticated)/dashboard': typeof authenticatedDashboardRoute
   '/(authenticated)/help': typeof authenticatedHelpRoute
   '/(authenticated)/history': typeof authenticatedHistoryRoute
+  '/(authenticated)/settings': typeof authenticatedSettingsRouteWithChildren
   '/(authenticated)/team-calendar': typeof authenticatedTeamCalendarRoute
   '/(authenticated)/': typeof authenticatedIndexRoute
   '/(authenticated)/admin/departments': typeof authenticatedAdminDepartmentsRoute
@@ -154,7 +189,10 @@ export interface FileRoutesById {
   '/(authenticated)/admin/manage-users': typeof authenticatedAdminManageUsersRoute
   '/(authenticated)/admin/status': typeof authenticatedAdminStatusRoute
   '/(authenticated)/faculty/$iamId': typeof authenticatedFacultyIamIdRoute
+  '/(authenticated)/settings/departments': typeof authenticatedSettingsDepartmentsRoute
+  '/(authenticated)/settings/faculty': typeof authenticatedSettingsFacultyRoute
   '/(authenticated)/admin/': typeof authenticatedAdminIndexRoute
+  '/(authenticated)/settings/': typeof authenticatedSettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -165,6 +203,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/help'
     | '/history'
+    | '/settings'
     | '/team-calendar'
     | '/'
     | '/admin/departments'
@@ -172,7 +211,10 @@ export interface FileRouteTypes {
     | '/admin/manage-users'
     | '/admin/status'
     | '/faculty/$iamId'
+    | '/settings/departments'
+    | '/settings/faculty'
     | '/admin/'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/access-denied'
@@ -187,7 +229,10 @@ export interface FileRouteTypes {
     | '/admin/manage-users'
     | '/admin/status'
     | '/faculty/$iamId'
+    | '/settings/departments'
+    | '/settings/faculty'
     | '/admin'
+    | '/settings'
   id:
     | '__root__'
     | '/(authenticated)'
@@ -197,6 +242,7 @@ export interface FileRouteTypes {
     | '/(authenticated)/dashboard'
     | '/(authenticated)/help'
     | '/(authenticated)/history'
+    | '/(authenticated)/settings'
     | '/(authenticated)/team-calendar'
     | '/(authenticated)/'
     | '/(authenticated)/admin/departments'
@@ -204,7 +250,10 @@ export interface FileRouteTypes {
     | '/(authenticated)/admin/manage-users'
     | '/(authenticated)/admin/status'
     | '/(authenticated)/faculty/$iamId'
+    | '/(authenticated)/settings/departments'
+    | '/(authenticated)/settings/faculty'
     | '/(authenticated)/admin/'
+    | '/(authenticated)/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -232,6 +281,13 @@ declare module '@tanstack/react-router' {
       path: '/team-calendar'
       fullPath: '/team-calendar'
       preLoaderRoute: typeof authenticatedTeamCalendarRouteImport
+      parentRoute: typeof authenticatedRouteRoute
+    }
+    '/(authenticated)/settings': {
+      id: '/(authenticated)/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof authenticatedSettingsRouteImport
       parentRoute: typeof authenticatedRouteRoute
     }
     '/(authenticated)/history': {
@@ -276,12 +332,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authenticatedAccessDeniedRouteImport
       parentRoute: typeof authenticatedRouteRoute
     }
+    '/(authenticated)/settings/': {
+      id: '/(authenticated)/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof authenticatedSettingsIndexRouteImport
+      parentRoute: typeof authenticatedSettingsRoute
+    }
     '/(authenticated)/admin/': {
       id: '/(authenticated)/admin/'
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof authenticatedAdminIndexRouteImport
       parentRoute: typeof authenticatedAdminRoute
+    }
+    '/(authenticated)/settings/faculty': {
+      id: '/(authenticated)/settings/faculty'
+      path: '/faculty'
+      fullPath: '/settings/faculty'
+      preLoaderRoute: typeof authenticatedSettingsFacultyRouteImport
+      parentRoute: typeof authenticatedSettingsRoute
+    }
+    '/(authenticated)/settings/departments': {
+      id: '/(authenticated)/settings/departments'
+      path: '/departments'
+      fullPath: '/settings/departments'
+      preLoaderRoute: typeof authenticatedSettingsDepartmentsRouteImport
+      parentRoute: typeof authenticatedSettingsRoute
     }
     '/(authenticated)/faculty/$iamId': {
       id: '/(authenticated)/faculty/$iamId'
@@ -340,6 +417,23 @@ const authenticatedAdminRouteChildren: authenticatedAdminRouteChildren = {
 const authenticatedAdminRouteWithChildren =
   authenticatedAdminRoute._addFileChildren(authenticatedAdminRouteChildren)
 
+interface authenticatedSettingsRouteChildren {
+  authenticatedSettingsDepartmentsRoute: typeof authenticatedSettingsDepartmentsRoute
+  authenticatedSettingsFacultyRoute: typeof authenticatedSettingsFacultyRoute
+  authenticatedSettingsIndexRoute: typeof authenticatedSettingsIndexRoute
+}
+
+const authenticatedSettingsRouteChildren: authenticatedSettingsRouteChildren = {
+  authenticatedSettingsDepartmentsRoute: authenticatedSettingsDepartmentsRoute,
+  authenticatedSettingsFacultyRoute: authenticatedSettingsFacultyRoute,
+  authenticatedSettingsIndexRoute: authenticatedSettingsIndexRoute,
+}
+
+const authenticatedSettingsRouteWithChildren =
+  authenticatedSettingsRoute._addFileChildren(
+    authenticatedSettingsRouteChildren,
+  )
+
 interface authenticatedRouteRouteChildren {
   authenticatedAccessDeniedRoute: typeof authenticatedAccessDeniedRoute
   authenticatedAdminRoute: typeof authenticatedAdminRouteWithChildren
@@ -347,6 +441,7 @@ interface authenticatedRouteRouteChildren {
   authenticatedDashboardRoute: typeof authenticatedDashboardRoute
   authenticatedHelpRoute: typeof authenticatedHelpRoute
   authenticatedHistoryRoute: typeof authenticatedHistoryRoute
+  authenticatedSettingsRoute: typeof authenticatedSettingsRouteWithChildren
   authenticatedTeamCalendarRoute: typeof authenticatedTeamCalendarRoute
   authenticatedIndexRoute: typeof authenticatedIndexRoute
   authenticatedFacultyIamIdRoute: typeof authenticatedFacultyIamIdRoute
@@ -359,6 +454,7 @@ const authenticatedRouteRouteChildren: authenticatedRouteRouteChildren = {
   authenticatedDashboardRoute: authenticatedDashboardRoute,
   authenticatedHelpRoute: authenticatedHelpRoute,
   authenticatedHistoryRoute: authenticatedHistoryRoute,
+  authenticatedSettingsRoute: authenticatedSettingsRouteWithChildren,
   authenticatedTeamCalendarRoute: authenticatedTeamCalendarRoute,
   authenticatedIndexRoute: authenticatedIndexRoute,
   authenticatedFacultyIamIdRoute: authenticatedFacultyIamIdRoute,

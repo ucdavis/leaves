@@ -1,3 +1,4 @@
+using Server.Services;
 using System.Security.Claims;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;

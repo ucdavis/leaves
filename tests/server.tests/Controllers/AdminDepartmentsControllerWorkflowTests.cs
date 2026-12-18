@@ -122,11 +122,11 @@ public class AdminDepartmentsControllerWorkflowTests
             });
         await db.SaveChangesAsync();
 
-        var controller = CreateController(db, admin);
+        var controller = CreateSettingsController(db, admin);
 
         var result = await controller.UpdateDepartment(
             "TARGET",
-            new AdminDepartmentsController.UpdateDepartmentRequest(
+            new DepartmentSettingsController.UpdateDepartmentRequest(
                 Name: "Agricultural Sciences",
                 ClusterId: null,
                 ClusterIdSet: false,
@@ -252,8 +252,10 @@ public class AdminDepartmentsControllerWorkflowTests
             .Which.Value.Should().Be("A cluster with that name already exists.");
     }
 
-    [Fact]
-    public async Task UpdateDepartment_to_auto_approve_immediately_approves_each_pending_request_after_confirmation()
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("CAO")]
+    public async Task UpdateDepartment_to_auto_approve_immediately_approves_each_pending_request_after_confirmation(string role)
     {
         await using var db = TestDbContextFactory.CreateInMemory();
         var admin = new AppUser
@@ -303,11 +305,23 @@ public class AdminDepartmentsControllerWorkflowTests
         db.LeaveRequests.Add(request);
         await db.SaveChangesAsync();
 
-        var controller = CreateController(db, admin);
+        if (role == "CAO")
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            db.Clusters.Add(new Cluster { Id = 1, ClusterName = "Cluster" });
+            department.ClusterId = 1;
+            db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
+            {
+                ClusterId = 1, IamId = admin.IamId, CreatedByAppUserId = admin.Id,
+                EffectiveStartDate = today,
+            });
+            await db.SaveChangesAsync();
+        }
+        var controller = CreateSettingsController(db, admin, role: role);
 
         var unconfirmedResult = await controller.UpdateDepartment(
             department.DepartmentCode,
-            new AdminDepartmentsController.UpdateDepartmentRequest(
+            new DepartmentSettingsController.UpdateDepartmentRequest(
                 Name: null,
                 ClusterId: null,
                 ClusterIdSet: false,
@@ -322,7 +336,7 @@ public class AdminDepartmentsControllerWorkflowTests
 
         var result = await controller.UpdateDepartment(
             department.DepartmentCode,
-            new AdminDepartmentsController.UpdateDepartmentRequest(
+            new DepartmentSettingsController.UpdateDepartmentRequest(
                 Name: null,
                 ClusterId: null,
                 ClusterIdSet: false,
@@ -352,17 +366,13 @@ public class AdminDepartmentsControllerWorkflowTests
     private static AdminDepartmentsController CreateController(
         AppDbContext db,
         AppUser admin,
-        string defaultRoutingEmail = "aggieservice@example.test")
+        string defaultRoutingEmail = "aggieservice@example.test",
+        string role = "Admin")
     {
-        var queue = new LeaveRequestNotificationQueue(
-            db,
-            NullLogger<LeaveRequestNotificationQueue>.Instance);
         return new AdminDepartmentsController(
             db,
             new AdminDirectoryDataService(db),
             new AdminDirectoryService(new AdminDirectoryDataService(db)),
-            queue,
-            new EmailDeliveryWakeSignal(),
             Options.Create(new DepartmentNotificationOptions
             {
                 DefaultRoutingEmail = defaultRoutingEmail,
@@ -375,11 +385,27 @@ public class AdminDepartmentsControllerWorkflowTests
                 {
                     User = new ClaimsPrincipal(new ClaimsIdentity([
                         new Claim(ClaimTypes.NameIdentifier, admin.EntraObjectId.ToString()),
+                        new Claim(ClaimTypes.Role, role),
                     ], "test")),
                 },
             },
         };
     }
+
+    private static DepartmentSettingsController CreateSettingsController(
+        AppDbContext db,
+        AppUser admin,
+        string role = "Admin") => new(
+            db,
+            new AdminDirectoryDataService(db),
+            new AdminDirectoryService(new AdminDirectoryDataService(db)),
+            new LeaveRequestNotificationQueue(db, NullLogger<LeaveRequestNotificationQueue>.Instance),
+            new EmailDeliveryWakeSignal(),
+            null!,
+            new DepartmentSettingsAccessService(db))
+        {
+            ControllerContext = CreateController(db, admin, role: role).ControllerContext,
+        };
 
     private static AppUser CreateAdmin() => new()
     {

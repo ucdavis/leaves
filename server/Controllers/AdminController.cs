@@ -35,12 +35,6 @@ public sealed class AdminController : ApiControllerBase
         return Ok(await _adminStatusService.GetStatusAsync(cancellationToken));
     }
 
-    [HttpGet("faculty")]
-    public async Task<IActionResult> GetFaculty(CancellationToken cancellationToken)
-    {
-        return Ok(await _adminDirectoryService.GetFacultyAsync(cancellationToken));
-    }
-
     [HttpGet("faculty/with-overrides")]
     public async Task<IActionResult> GetFacultyWithOverrides(CancellationToken cancellationToken)
     {

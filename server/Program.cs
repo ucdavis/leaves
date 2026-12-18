@@ -41,6 +41,7 @@ try
     builder.Services.AddAuthorization(options =>
     {
         options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
+        options.AddPolicy("DepartmentSettings", policy => policy.RequireRole("Admin", "CAO"));
     });
 
     // Add response caching for pages that opt-in
@@ -53,6 +54,7 @@ try
     builder.Services.AddScoped<AdminDirectoryDataService>();
     builder.Services.AddScoped<IAdminDirectoryDataService>(sp =>
         sp.GetRequiredService<AdminDirectoryDataService>());
+    builder.Services.AddScoped<DepartmentSettingsAccessService>();
     builder.Services.AddScoped<AdminDirectoryService>();
     builder.Services.AddScoped<AdminRolesService>();
     builder.Services.AddScoped<AdminStatusDataService>();

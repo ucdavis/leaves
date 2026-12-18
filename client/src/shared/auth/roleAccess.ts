@@ -35,3 +35,6 @@ export const canAccessApprovalWorkspace = (roles: readonly string[]) =>
 
 export const hasCaoRole = (roles: readonly string[]) =>
   hasRole(roles, new Set([ROLE_NAMES.cao]));
+
+export const canAccessDepartmentSettings = (roles: readonly string[]) =>
+  hasAdminRole(roles) || hasCaoRole(roles);

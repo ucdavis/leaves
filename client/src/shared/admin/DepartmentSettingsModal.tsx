@@ -35,6 +35,7 @@ const defaultRoutingEmailValues: RoutingEmailFormValues = {
 };
 
 export function DepartmentSettingsModal({
+  canManageStructure = true,
   clusters,
   department,
   formatError,
@@ -46,6 +47,7 @@ export function DepartmentSettingsModal({
   onSave,
   onUpsertRoutingEmail,
 }: {
+  canManageStructure?: boolean;
   clusters: AdminCluster[];
   department: AdminDepartment;
   formatError: (error: unknown) => string;
@@ -77,10 +79,8 @@ export function DepartmentSettingsModal({
     string | null
   >(null);
   const [pendingAutoApproveSave, setPendingAutoApproveSave] = useState<{
-    approvalMode: 'approval' | 'auto';
-    clusterId: string | null;
-    name: string;
     pendingRequestCount: number;
+    updates: Parameters<typeof onSave>[0];
   } | null>(null);
   const [isConfirmingAutoApprove, setIsConfirmingAutoApprove] = useState(false);
 
@@ -95,8 +95,12 @@ export function DepartmentSettingsModal({
 
       const updates = {
         approvalMode: value.approvalMode,
-        clusterId: value.clusterId || null,
-        name: value.name.trim(),
+        ...(canManageStructure
+          ? {
+              clusterId: value.clusterId || null,
+              name: value.name.trim(),
+            }
+          : {}),
       };
 
       if (
@@ -106,7 +110,7 @@ export function DepartmentSettingsModal({
         try {
           const pendingRequestCount = await onGetPendingRequestCount();
           if (pendingRequestCount > 0) {
-            setPendingAutoApproveSave({ ...updates, pendingRequestCount });
+            setPendingAutoApproveSave({ pendingRequestCount, updates });
             return;
           }
         } catch (error) {
@@ -186,29 +190,37 @@ export function DepartmentSettingsModal({
         >
           <settingsForm.AppForm>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              <settingsForm.AppField name="name">
-                {(field) => (
-                  <field.TextField
-                    inputClassName="input input-bordered w-full bg-base-100"
-                    label="Edit Department name"
-                    placeholder="Enter department name"
-                    type="text"
-                  />
-                )}
-              </settingsForm.AppField>
+              {canManageStructure ? (
+                <>
+                  <settingsForm.AppField name="name">
+                    {(field) => (
+                      <field.TextField
+                        inputClassName="input input-bordered w-full bg-base-100"
+                        label="Edit Department name"
+                        placeholder="Enter department name"
+                        type="text"
+                      />
+                    )}
+                  </settingsForm.AppField>
 
-              <settingsForm.AppField name="clusterId">
-                {(field) => (
-                  <field.SelectField
-                    label="Cluster"
-                    options={clusters.map((cluster) => ({
-                      label: cluster.name,
-                      value: cluster.id,
-                    }))}
-                    placeholder="No cluster"
-                  />
-                )}
-              </settingsForm.AppField>
+                  <settingsForm.AppField name="clusterId">
+                    {(field) => (
+                      <field.SelectField
+                        label="Cluster"
+                        options={clusters.map((cluster) => ({
+                          label: cluster.name,
+                          value: cluster.id,
+                        }))}
+                        placeholder="No cluster"
+                      />
+                    )}
+                  </settingsForm.AppField>
+                </>
+              ) : (
+                <p className="font-semibold text-primary sm:col-span-2">
+                  {department.name} ({department.code})
+                </p>
+              )}
 
               <settingsForm.AppField name="approvalMode">
                 {(field) => (
@@ -234,8 +246,8 @@ export function DepartmentSettingsModal({
                 Request notification emails
               </h3>
               <p className="mt-2 text-sm leading-6 text-base-content/70">
-                These addresses receive notification of approved leave
-                requests for this department.
+                These addresses receive notification of approved leave requests
+                for this department.
               </p>
 
               <div className="mt-4 space-y-3">
@@ -323,14 +335,16 @@ export function DepartmentSettingsModal({
             ) : null}
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              <button
-                className={`btn btn-outline border-rose-300 text-rose-800 hover:border-rose-400 hover:bg-rose-100 ${statusTextColors.danger}`}
-                disabled={isDeleting}
-                onClick={() => setIsDeleteConfirmOpen(true)}
-                type="button"
-              >
-                Deactivate department
-              </button>
+              {canManageStructure ? (
+                <button
+                  className={`btn btn-outline border-rose-300 text-rose-800 hover:border-rose-400 hover:bg-rose-100 ${statusTextColors.danger}`}
+                  disabled={isDeleting}
+                  onClick={() => setIsDeleteConfirmOpen(true)}
+                  type="button"
+                >
+                  Deactivate department
+                </button>
+              ) : null}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   className="btn btn-ghost"
@@ -360,10 +374,8 @@ export function DepartmentSettingsModal({
               setIsConfirmingAutoApprove(true);
               try {
                 await onSave({
-                  approvalMode: pendingAutoApproveSave.approvalMode,
+                  ...pendingAutoApproveSave.updates,
                   approvePendingRequests: true,
-                  clusterId: pendingAutoApproveSave.clusterId,
-                  name: pendingAutoApproveSave.name,
                 });
                 setPendingAutoApproveSave(null);
               } catch (error) {
@@ -383,7 +395,7 @@ export function DepartmentSettingsModal({
         </WarningModal>
       ) : null}
 
-      {isDeleteConfirmOpen ? (
+      {canManageStructure && isDeleteConfirmOpen ? (
         <WarningModal
           confirmLabel="Deactivate department"
           isSaving={isDeleting}
