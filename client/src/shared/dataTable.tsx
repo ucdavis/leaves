@@ -1,6 +1,7 @@
 'use no memo';
 
 import type { HTMLAttributes, ReactNode } from 'react';
+import { Pagination } from '@/shared/Pagination.tsx';
 import {
   type ColumnDef,
   flexRender,
@@ -15,8 +16,7 @@ import {
 } from '@tanstack/react-table';
 
 type TableActionsRenderer<TData extends object> =
-  | ReactNode
-  | ((table: Table<TData>) => ReactNode);
+  ReactNode | ((table: Table<TData>) => ReactNode);
 
 interface DataTableProps<TData extends object> {
   columns: ColumnDef<TData>[];
@@ -114,6 +114,8 @@ export const DataTable = <TData extends object>({
           { content: filterControl, placement: 'filter' },
         ];
   const hasToolbar = toolbarItems.some((item) => item.content);
+  const pageCount = table.getPageCount();
+  const currentPage = table.getState().pagination.pageIndex + 1;
 
   return (
     <div className="min-w-0 space-y-4">
@@ -199,30 +201,13 @@ export const DataTable = <TData extends object>({
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 py-2">
-        {showPageCount ? (
-          <span aria-live="polite" className="text-sm text-base-content/70">
-            Page {table.getState().pagination.pageIndex + 1} of{' '}
-            {table.getPageCount()}
-          </span>
-        ) : null}
-        <button
-          className="btn btn-sm min-h-11"
-          disabled={!table.getCanPreviousPage()}
-          onClick={() => table.previousPage()}
-          type="button"
-        >
-          Previous
-        </button>
-        <button
-          className="btn btn-sm min-h-11"
-          disabled={!table.getCanNextPage()}
-          onClick={() => table.nextPage()}
-          type="button"
-        >
-          Next
-        </button>
-      </div>
+      <Pagination
+        label="Table pagination"
+        onPageChange={(page) => table.setPageIndex(page - 1)}
+        page={currentPage}
+        pageCount={pageCount}
+        showPageCount={showPageCount}
+      />
     </div>
   );
 };

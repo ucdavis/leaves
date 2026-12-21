@@ -90,9 +90,10 @@ function createLeaveRequestSchema(leaveTypeLabelById: Map<string, string>) {
         value.leaveTypeId,
         leaveTypeLabelById
       );
-      const requiresApproval =
-        selectedLeaveType === sabbaticalLeaveTypeLabel ||
-        selectedLeaveType === fmlaLeaveTypeLabel;
+      const requiresApproval = requiresMyInfoVaultApproval(
+        selectedLeaveType,
+        value
+      );
       const usesDateRange =
         selectedLeaveType === sabbaticalLeaveTypeLabel ||
         value.dateSelection === 'range';
@@ -557,11 +558,15 @@ function LeaveRequestForm({
               <LeaveTypeNotice selectedLeaveType={selectedLeaveType} />
             ) : null}
 
-            {selectedLeaveType === sabbaticalLeaveTypeLabel ||
-            selectedLeaveType === fmlaLeaveTypeLabel ? (
+            {requiresMyInfoVaultApproval(selectedLeaveType, formValues) ? (
               <form.AppField name="approvedInMyInfoVault">
                 {(field) => (
                   <field.CheckboxField
+                    description={
+                      selectedLeaveType === vacationLeaveTypeLabel
+                        ? 'Vacations longer than seven calendar days require MyInfoVault approval, including weekends and holidays.'
+                        : undefined
+                    }
                     label={`I confirm this ${getMyInfoVaultSubject(
                       selectedLeaveType
                     )} has been approved in MyInfoVault`}
@@ -913,7 +918,24 @@ function getSuccessMessage(selectedLeaveType: string) {
   return 'Leave report submitted successfully.';
 }
 
+function requiresMyInfoVaultApproval(
+  selectedLeaveType: string,
+  value: LeaveRequestFormValues
+) {
+  return (
+    selectedLeaveType === sabbaticalLeaveTypeLabel ||
+    selectedLeaveType === fmlaLeaveTypeLabel ||
+    (selectedLeaveType === vacationLeaveTypeLabel &&
+      value.dateSelection === 'range' &&
+      getLeaveDayCount([], value.startDate, value.endDate, false, false) > 7)
+  );
+}
+
 function getMyInfoVaultSubject(selectedLeaveType: string) {
+  if (selectedLeaveType === vacationLeaveTypeLabel) {
+    return 'vacation';
+  }
+
   return selectedLeaveType === sabbaticalLeaveTypeLabel
     ? 'sabbatical'
     : 'FMLA leave';
