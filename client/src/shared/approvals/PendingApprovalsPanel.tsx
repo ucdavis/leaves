@@ -126,7 +126,7 @@ function ApprovalRequestCard({
           <span> · {formatCompactHours(request.totalHours)}</span>
           <span> · {request.departmentName}</span>
         </div>
-        <div className="mt-1 text-xs text-base-content/85">
+        <div className="mt-1 text-sm leading-relaxed text-base-content/85">
           {`Submission Comment: ${request.note?.trim() || 'N/A'}`}
         </div>
       </div>
@@ -154,7 +154,6 @@ function ApprovalRequestCard({
                   setCommentError(null);
                 }
               }}
-              placeholder="Add context for the faculty member and leave administrators"
               ref={commentRef}
               rows={1}
               value={comment}
