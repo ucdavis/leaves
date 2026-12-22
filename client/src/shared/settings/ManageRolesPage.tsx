@@ -1,14 +1,14 @@
 import { MultiSelectFilter } from '@/shared/MultiSelectFilter.tsx';
 import { hasAdminRole } from '@/shared/auth/roleAccess.ts';
 import { getDirectorySearchMessage } from '@/shared/admin/directorySearch.ts';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   useMutation,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from '@tanstack/react-query';
-import type { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import {
   addAdminAssignment,
   adminRolesQueryOptions,
@@ -66,6 +66,10 @@ export function ManageRolesPage() {
   const [assignmentStatus, setAssignmentStatus] = useState<
     'all' | 'active' | 'closed'
   >('active');
+  // Keep table controls when scope revalidation temporarily unmounts the table.
+  const [tableFilter, setTableFilter] = useState('');
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
+  const [sorting, setSorting] = useState<SortingState>([]);
   const targets = roleType === 'cao' ? data.clusters : data.departments;
   const selectedTarget = targets.find(
     (target) => target.id === targetId && target.active
@@ -134,15 +138,21 @@ export function ManageRolesPage() {
 
   const selectedUserName = selectedUser?.name ?? iamId;
   const currentUserIamId = currentUser.iamId?.trim().toLowerCase();
-  const assignmentRows = data.assignments.filter(
-    (assignment) =>
-      (canAssignAllRoles || assignment.type === 'chair') &&
-      (assignmentStatus === 'all' ||
-        (assignmentStatus === 'active' ? assignment.active : assignment.closed))
+  const assignmentRows = useMemo(
+    () =>
+      data.assignments.filter(
+        (assignment) =>
+          (canAssignAllRoles || assignment.type === 'chair') &&
+          (assignmentStatus === 'all' ||
+            (assignmentStatus === 'active'
+              ? assignment.active
+              : assignment.closed))
+      ),
+    [data.assignments, canAssignAllRoles, assignmentStatus]
   );
-  const activeAdminAssignments = data.assignments.filter(
+  const activeAdminCount = data.assignments.filter(
     (assignment) => assignment.type === 'admin' && assignment.active
-  );
+  ).length;
   const resetForm = () => {
     setSelectedUser(null);
     setPersonQuery('');
@@ -194,93 +204,100 @@ export function ManageRolesPage() {
     setPendingAction(null);
   };
 
-  const columns: ColumnDef<AdminRoleAssignment>[] = [
-    {
-      accessorKey: 'type',
-      cell: ({ row }) => roleLabels[row.original.type],
-      header: 'Role',
-    },
-    {
-      accessorKey: 'name',
-      cell: ({ row }) => (
-        <div>
-          <div className="font-semibold text-base-content">
-            {row.original.name}
-          </div>
-          <div className="text-xs text-base-content/70">
-            {row.original.email || row.original.iamId}
-          </div>
-        </div>
-      ),
-      header: 'Person',
-    },
-    {
-      accessorKey: 'targetName',
-      cell: ({ row }) => row.original.targetName ?? 'Application-wide',
-      header: 'Scope',
-    },
-    {
-      accessorKey: 'active',
-      cell: ({ row }) =>
-        row.original.closed
-          ? 'Closed'
-          : row.original.active
-            ? 'Active'
-            : 'Inactive',
-      header: 'Status',
-    },
-    {
-      accessorKey: 'employeeId',
-      cell: ({ row }) => (
-        <span className="font-mono text-xs">{row.original.employeeId}</span>
-      ),
-      header: 'Emp ID',
-    },
-    {
-      cell: ({ row }) => {
-        const isLastActiveAdmin =
-          row.original.type === 'admin' &&
-          row.original.active &&
-          activeAdminAssignments.length === 1;
-        const isRemovalDisabled =
-          isSaving ||
-          isLastActiveAdmin ||
-          (row.original.type !== 'admin' && row.original.closed);
-        const removeButton = (
-          <button
-            className={`btn btn-ghost btn-sm -ml-3 ${
-              isRemovalDisabled
-                ? 'cursor-not-allowed text-base-content/70'
-                : 'text-rose-700'
-            }`}
-            disabled={isRemovalDisabled}
-            onClick={() =>
-              setPendingAction({
-                assignment: row.original,
-                kind: 'remove',
-              })
-            }
-            type="button"
-          >
-            Remove
-          </button>
-        );
-
-        return isLastActiveAdmin ? (
-          <Tooltip
-            content={tooltipDefinitions.lastApplicationAdministrator}
-            placement="left"
-          >
-            {removeButton}
-          </Tooltip>
-        ) : (
-          removeButton
-        );
+  const columns = useMemo<ColumnDef<AdminRoleAssignment>[]>(
+    () => [
+      {
+        accessorKey: 'type',
+        cell: ({ row }) => roleLabels[row.original.type],
+        header: 'Role',
       },
-      header: 'Actions',
-      id: 'actions',
-    },
-  ];
+      {
+        accessorKey: 'name',
+        cell: ({ row }) => (
+          <div>
+            <div className="font-semibold text-base-content">
+              {row.original.name}
+            </div>
+            <div className="text-xs text-base-content/70">
+              {row.original.email || row.original.iamId}
+            </div>
+          </div>
+        ),
+        header: 'Person',
+      },
+      {
+        accessorKey: 'email',
+        header: 'Email',
+      },
+      {
+        accessorKey: 'targetName',
+        cell: ({ row }) => row.original.targetName ?? 'Application-wide',
+        header: 'Scope',
+      },
+      {
+        accessorKey: 'active',
+        cell: ({ row }) =>
+          row.original.closed
+            ? 'Closed'
+            : row.original.active
+              ? 'Active'
+              : 'Inactive',
+        header: 'Status',
+      },
+      {
+        accessorKey: 'employeeId',
+        cell: ({ row }) => (
+          <span className="font-mono text-xs">{row.original.employeeId}</span>
+        ),
+        header: 'Emp ID',
+      },
+      {
+        cell: ({ row }) => {
+          const isLastActiveAdmin =
+            row.original.type === 'admin' &&
+            row.original.active &&
+            activeAdminCount === 1;
+          const isRemovalDisabled =
+            isSaving ||
+            isLastActiveAdmin ||
+            (row.original.type !== 'admin' && row.original.closed);
+          const removeButton = (
+            <button
+              className={`btn btn-ghost btn-sm -ml-3 ${
+                isRemovalDisabled
+                  ? 'cursor-not-allowed text-base-content/70'
+                  : 'text-rose-700'
+              }`}
+              disabled={isRemovalDisabled}
+              onClick={() =>
+                setPendingAction({
+                  assignment: row.original,
+                  kind: 'remove',
+                })
+              }
+              type="button"
+            >
+              Remove
+            </button>
+          );
+
+          return isLastActiveAdmin ? (
+            <Tooltip
+              content={tooltipDefinitions.lastApplicationAdministrator}
+              placement="left"
+            >
+              {removeButton}
+            </Tooltip>
+          ) : (
+            removeButton
+          );
+        },
+        header: 'Actions',
+        id: 'actions',
+      },
+    ],
+    [activeAdminCount, isSaving]
+  );
 
   // Do not expose cached assignments from a previous permission scope while revalidating.
   if (fetchStatus !== 'idle') {
@@ -437,10 +454,12 @@ export function ManageRolesPage() {
               filterPlaceholder="Search name, email, or employee ID..."
               globalFilter="left"
               initialState={{
-                pagination: {
-                  pageSize: 10,
-                },
+                columnVisibility: { email: false },
               }}
+              onGlobalFilterChange={setTableFilter}
+              onPaginationChange={setPagination}
+              onSortingChange={setSorting}
+              state={{ globalFilter: tableFilter, pagination, sorting }}
               tableActions={(table) => (
                 <div className="flex items-center gap-3">
                   <span className="shrink-0 font-medium">

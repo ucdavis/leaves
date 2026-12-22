@@ -77,7 +77,7 @@ export function MultiSelectFilter({
 }: MultiSelectFilterProps) {
   const [open, setOpenState] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const commandRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   // The search box remounts empty, so the caller's search must start over too.
   const setOpen = (next: boolean) => {
@@ -214,7 +214,7 @@ export function MultiSelectFilter({
         <FloatingPortal>
           <FloatingFocusManager
             context={context}
-            initialFocus={searchable ? inputRef : commandRef}
+            initialFocus={searchable ? inputRef : listRef}
             modal={false}
           >
             <div
@@ -233,9 +233,7 @@ export function MultiSelectFilter({
                 }
                 label={searchable ? `Search ${label}` : `${label} choices`}
                 loop
-                ref={commandRef}
                 shouldFilter={searchable && shouldFilter}
-                tabIndex={searchable ? undefined : 0}
               >
                 {searchable ? (
                   <div className="border-b border-base-200 p-2">
@@ -251,6 +249,8 @@ export function MultiSelectFilter({
                 <Command.List
                   className="overflow-y-auto p-1"
                   label={`${label} choices`}
+                  ref={listRef}
+                  tabIndex={-1}
                 >
                   <Command.Empty className="px-2 py-4 text-center text-sm text-base-content/70">
                     {emptyText}
@@ -267,7 +267,7 @@ export function MultiSelectFilter({
                           <Command.Item
                             className={
                               appearance === 'select'
-                                ? 'flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-sm hover:bg-base-200'
+                                ? 'flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-sm hover:bg-base-200 data-[selected=true]:bg-base-200'
                                 : 'flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm data-[selected=true]:bg-base-200'
                             }
                             key={opt.value}

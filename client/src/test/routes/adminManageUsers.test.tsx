@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeAll, expect, test } from 'vitest';
@@ -416,9 +417,7 @@ test('admin assigns a CAO to a selected cluster and changing role clears the per
     screen.queryByRole('combobox', { name: 'Search Role' })
   ).not.toBeInTheDocument();
   await waitFor(() =>
-    expect(
-      screen.getByRole('dialog', { name: 'Role options' })
-    ).toContainElement(document.activeElement as HTMLElement)
+    expect(screen.getByRole('listbox', { name: 'Role choices' })).toHaveFocus()
   );
   await user.keyboard('{ArrowDown}{Enter}');
   expect(person).toHaveValue('');
@@ -565,4 +564,81 @@ test('assignment status defaults to active and filters open assignments and clos
   expect(screen.getByText('Closed Chair')).toBeInTheDocument();
   expect(screen.queryByText('Active Chair')).not.toBeInTheDocument();
   expect(screen.queryByText('Previous Chair')).not.toBeInTheDocument();
+});
+
+test('role email search, sorting and pagination survive a removal and scope revalidation', async () => {
+  let assignments = Array.from({ length: 22 }, (_, index) => ({
+    ...chairAssignment,
+    email: `candidate${index}@directory.test`,
+    iamId: `candidate${index}`,
+    id: String(index),
+    name: `Candidate ${String(index).padStart(2, '0')}`,
+  }));
+  mockRoleWorkspace(['Admin']);
+  let holdRefresh = false;
+  let releaseRefresh!: () => void;
+  let notifyRefreshStarted!: () => void;
+  const refreshReady = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  const refreshStarted = new Promise<void>((resolve) => {
+    notifyRefreshStarted = resolve;
+  });
+  server.use(
+    http.get('/api/admin/roles', async () => {
+      if (holdRefresh) {
+        notifyRefreshStarted();
+        await refreshReady;
+      }
+      return HttpResponse.json({
+        assignments,
+        clusters: [],
+        departments: [],
+        users: [],
+      });
+    }),
+    http.delete('/api/admin/roles/chairs/:id', ({ params }) => {
+      assignments = assignments.filter(({ id }) => id !== params.id);
+      holdRefresh = true;
+      return new HttpResponse(null, { status: 204 });
+    })
+  );
+  renderRoute();
+  const search = await screen.findByPlaceholderText(
+    'Search name, email, or employee ID...'
+  );
+  const user = userEvent.setup();
+  await user.type(search, 'candidate11@directory.test');
+  expect(screen.getByText('Candidate 11')).toBeInTheDocument();
+  expect(screen.queryByText('Candidate 01')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('columnheader')).toHaveLength(6);
+  await user.clear(search);
+  await user.type(search, '@directory.test');
+  await user.click(screen.getByRole('columnheader', { name: 'Person' }));
+  await user.click(screen.getByRole('columnheader', { name: /Person/ }));
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  const firstRow = screen.getAllByRole('row')[1];
+  expect(firstRow).toHaveTextContent('Candidate 11');
+  await user.click(within(firstRow).getByRole('button', { name: 'Remove' }));
+  await user.click(
+    screen.getByRole('button', { name: 'Close out assignment' })
+  );
+  await refreshStarted;
+  expect(await screen.findByText('Loading role data')).toBeInTheDocument();
+  expect(screen.queryByText('Candidate 11')).not.toBeInTheDocument();
+  await act(async () => {
+    releaseRefresh();
+    await refreshReady;
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  );
+  expect(
+    screen.getByPlaceholderText('Search name, email, or employee ID...')
+  ).toHaveValue('@directory.test');
+  expect(
+    screen.getByRole('columnheader', { name: /Person/ })
+  ).toHaveTextContent('🔽');
+  expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled();
+  expect(screen.getAllByRole('row')[1]).toHaveTextContent('Candidate 10');
 });
