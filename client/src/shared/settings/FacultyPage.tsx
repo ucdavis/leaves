@@ -1,3 +1,4 @@
+import { MultiSelectFilter } from '@/shared/MultiSelectFilter.tsx';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -235,24 +236,25 @@ function FacultyPageContent({
             }}
             tableActions={
               <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                <label className="sr-only" htmlFor="faculty-department-filter">
-                  Filter faculty by department
-                </label>
-                <select
-                  className="select select-bordered w-full sm:w-64"
-                  id="faculty-department-filter"
-                  onChange={(event) =>
-                    setFilterDepartmentId(event.target.value)
-                  }
-                  value={filterDepartmentId}
-                >
-                  <option value="">All departments</option>
-                  {departments.map((department) => (
-                    <option key={department.id} value={department.id}>
-                      {department.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-full sm:w-64">
+                  <MultiSelectFilter
+                    allowClear={false}
+                    allowFlip={false}
+                    appearance="select"
+                    label="Filter faculty by department"
+                    multiple={false}
+                    onChange={([value]) => setFilterDepartmentId(value)}
+                    options={[
+                      { label: 'All departments', value: '' },
+                      ...departments.map((department) => ({
+                        label: department.name,
+                        value: department.id,
+                      })),
+                    ]}
+                    searchable={false}
+                    selected={[filterDepartmentId]}
+                  />
+                </div>
 
                 {canManageFaculty ? (
                   <>

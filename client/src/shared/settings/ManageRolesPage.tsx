@@ -442,23 +442,33 @@ export function ManageRolesPage() {
                 },
               }}
               tableActions={(table) => (
-                <label className="flex items-center gap-3">
-                  <span className="font-medium">Assignment status</span>
-                  <select
-                    className="select select-bordered"
-                    onChange={(event) => {
-                      setAssignmentStatus(
-                        event.target.value as 'all' | 'active' | 'closed'
-                      );
-                      table.setPageIndex(0);
-                    }}
-                    value={assignmentStatus}
-                  >
-                    <option value="all">All</option>
-                    <option value="active">Active</option>
-                    <option value="closed">Closed</option>
-                  </select>
-                </label>
+                <div className="flex items-center gap-3">
+                  <span className="shrink-0 font-medium">
+                    Assignment status
+                  </span>
+                  <div className="w-32">
+                    <MultiSelectFilter
+                      allowClear={false}
+                      allowFlip={false}
+                      appearance="select"
+                      label="Assignment status"
+                      multiple={false}
+                      onChange={([value]) => {
+                        setAssignmentStatus(
+                          value as 'all' | 'active' | 'closed'
+                        );
+                        table.setPageIndex(0);
+                      }}
+                      options={[
+                        { label: 'All', value: 'all' },
+                        { label: 'Active', value: 'active' },
+                        { label: 'Closed', value: 'closed' },
+                      ]}
+                      searchable={false}
+                      selected={[assignmentStatus]}
+                    />
+                  </div>
+                </div>
               )}
               tableClassName="table-fixed"
             />

@@ -210,9 +210,10 @@ test('shows inactive application admins so they can be removed', async () => {
   const status = await screen.findByRole('combobox', {
     name: 'Assignment status',
   });
-  expect(status).toHaveValue('active');
+  expect(status).toHaveTextContent('Active');
   expect(screen.queryByText('Former Admin')).not.toBeInTheDocument();
-  fireEvent.change(status, { target: { value: 'all' } });
+  fireEvent.click(status);
+  fireEvent.click(await screen.findByRole('option', { name: 'All' }));
   expect(await screen.findByText('Former Admin')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled();
 });
@@ -548,17 +549,19 @@ test('assignment status defaults to active and filters open assignments and clos
   const status = await screen.findByRole('combobox', {
     name: 'Assignment status',
   });
-  expect(status).toHaveValue('active');
+  expect(status).toHaveTextContent('Active');
   expect(screen.getByText('Active Chair')).toBeInTheDocument();
   expect(screen.queryByText('Previous Chair')).not.toBeInTheDocument();
   expect(screen.queryByText('Closed Chair')).not.toBeInTheDocument();
-  fireEvent.change(status, { target: { value: 'all' } });
+  fireEvent.click(status);
+  fireEvent.click(await screen.findByRole('option', { name: 'All' }));
   const buttons = screen.getAllByRole('button', { name: 'Remove' });
   expect(buttons).toHaveLength(3);
   expect(buttons[0]).toBeEnabled();
   expect(buttons[1]).toBeEnabled();
   expect(buttons[2]).toBeDisabled();
-  fireEvent.change(status, { target: { value: 'closed' } });
+  fireEvent.click(status);
+  fireEvent.click(await screen.findByRole('option', { name: 'Closed' }));
   expect(screen.getByText('Closed Chair')).toBeInTheDocument();
   expect(screen.queryByText('Active Chair')).not.toBeInTheDocument();
   expect(screen.queryByText('Previous Chair')).not.toBeInTheDocument();
