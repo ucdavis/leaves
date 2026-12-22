@@ -360,9 +360,14 @@ test('CAO approval-mode save confirms pending requests and sends only permitted 
   );
   renderDepartments(undefined, ['CAO']);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Approval mode' }), {
-    target: { value: 'auto' },
+  fireEvent.click(screen.getByRole('combobox', { name: 'Approval mode' }));
+  const approvalOption = await screen.findByRole('option', {
+    name: 'Auto-approve',
   });
+  expect(
+    screen.getByRole('dialog', { name: 'Department settings' })
+  ).toContainElement(approvalOption);
+  fireEvent.click(approvalOption);
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   const confirmation = await screen.findByRole('dialog', {
     name: 'Approve pending requests?',

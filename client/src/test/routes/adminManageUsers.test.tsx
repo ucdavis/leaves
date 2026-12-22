@@ -366,12 +366,13 @@ test.each(['Admin', 'CAO'])(
     expect(
       screen.queryByRole('button', { name: 'Replace' })
     ).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Department' }), {
-      target: { value: 'DEPT' },
-    });
-    expect(screen.getByRole('combobox', { name: 'Department' })).toHaveValue(
-      'DEPT'
+    fireEvent.click(screen.getByRole('combobox', { name: 'Department' }));
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Assigned department' })
     );
+    expect(
+      screen.getByRole('combobox', { name: 'Department' })
+    ).toHaveTextContent('Assigned department');
     fireEvent.change(screen.getByRole('combobox', { name: 'Person' }), {
       target: { value: 'Faculty' },
     });
@@ -427,9 +428,10 @@ test('admin assigns a CAO to a selected cluster and changing role clears the per
     await screen.findByRole('option', { name: /Faculty Candidate/ })
   );
   expect(screen.getByRole('button', { name: 'Assign role' })).toBeDisabled();
-  fireEvent.change(screen.getByRole('combobox', { name: 'Cluster' }), {
-    target: { value: '1' },
-  });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Cluster' }));
+  fireEvent.click(
+    await screen.findByRole('option', { name: 'Assigned cluster' })
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Assign role' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add role' }));
   await waitFor(() =>
@@ -523,6 +525,7 @@ test('cached assignments from a previous scope stay hidden until roles are reval
     release();
     await ready;
   });
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Department' }));
   expect(
     await screen.findByRole('option', { name: 'Assigned department' })
   ).toBeInTheDocument();

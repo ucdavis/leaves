@@ -368,31 +368,39 @@ export function ManageRolesPage() {
             </label>
 
             {roleType !== 'admin' ? (
-              <label className="form-control">
+              <div className="form-control">
                 <span className="label-text font-medium">
                   {roleType === 'cao' ? 'Cluster' : 'Department'}
                 </span>
-                <select
-                  className="select select-bordered mt-2 w-full"
-                  disabled={isSaving}
-                  onChange={(event) => {
-                    setTargetId(event.target.value);
-                    setError(null);
-                  }}
-                  value={targetId}
-                >
-                  <option value="">
-                    Select {roleType === 'cao' ? 'a cluster' : 'a department'}
-                  </option>
-                  {targets
-                    .filter((target) => target.active)
-                    .map((target) => (
-                      <option key={target.id} value={target.id}>
-                        {target.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
+                <div className="mt-2">
+                  <MultiSelectFilter
+                    allowClear={false}
+                    allowFlip={false}
+                    appearance="select"
+                    disabled={isSaving}
+                    label={roleType === 'cao' ? 'Cluster' : 'Department'}
+                    multiple={false}
+                    onChange={([value]) => {
+                      setTargetId(value);
+                      setError(null);
+                    }}
+                    options={[
+                      {
+                        label: `Select ${roleType === 'cao' ? 'a cluster' : 'a department'}`,
+                        value: '',
+                      },
+                      ...targets
+                        .filter((target) => target.active)
+                        .map((target) => ({
+                          label: target.name,
+                          value: target.id,
+                        })),
+                    ]}
+                    searchable={false}
+                    selected={[targetId]}
+                  />
+                </div>
+              </div>
             ) : null}
             <button
               className={`btn btn-primary lg:self-end ${

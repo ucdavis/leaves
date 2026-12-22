@@ -1,3 +1,4 @@
+import { MultiSelectFilter } from '@/shared/MultiSelectFilter.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@tanstack/react-form';
 import { useId, useState, type ReactNode } from 'react';
@@ -500,7 +501,10 @@ function LeaveRequestForm({
                       <span className="text-error"> *</span>
                     </span>
                   </label>
-                  <select
+                  <MultiSelectFilter
+                    allowClear={false}
+                    allowFlip={false}
+                    appearance="select"
                     aria-describedby={
                       field.state.meta.errors.length > 0
                         ? leaveTypeErrorId
@@ -512,9 +516,10 @@ function LeaveRequestForm({
                       field.state.meta.errors.length > 0 ? 'select-error' : ''
                     }`}
                     id={leaveTypeSelectId}
+                    label="Type of Leave"
+                    multiple={false}
                     onBlur={field.handleBlur}
-                    onChange={(event) => {
-                      const nextLeaveTypeId = event.target.value;
+                    onChange={([nextLeaveTypeId]) => {
                       const nextLeaveType = getSelectedLeaveTypeLabel(
                         nextLeaveTypeId,
                         leaveTypeLabelById
@@ -531,15 +536,13 @@ function LeaveRequestForm({
 
                       onTitleChange(getModalTitle(nextLeaveType));
                     }}
-                    value={field.state.value}
-                  >
-                    <option value="">Select...</option>
-                    {leaveTypeOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { label: 'Select...', value: '' },
+                      ...leaveTypeOptions,
+                    ]}
+                    searchable={false}
+                    selected={[field.state.value]}
+                  />
                   {field.state.meta.errors.length > 0 ? (
                     <p className="label" id={leaveTypeErrorId}>
                       <span className="label-text-alt text-error" role="alert">

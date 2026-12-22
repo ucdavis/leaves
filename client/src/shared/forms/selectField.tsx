@@ -1,3 +1,4 @@
+import { MultiSelectFilter } from '@/shared/MultiSelectFilter.tsx';
 import { useId } from 'react';
 import { useFieldContext } from './formContext.tsx';
 import { FieldWrapper } from './fieldWrapper.tsx';
@@ -37,27 +38,36 @@ export function SelectField({
       label={label}
       required={required}
     >
-      <select
+      <MultiSelectFilter
+        allowClear={false}
+        allowFlip={false}
+        appearance="select"
         aria-describedby={descriptionId}
         aria-invalid={hasError}
         aria-required={required}
-        className={`${selectClassName ?? 'select select-bordered w-full'} ${
-          hasError ? 'select-error' : ''
-        }`}
+        className={`${selectClassName ?? 'select select-bordered w-full'} ${hasError ? 'select-error' : ''}`}
         id={selectId}
+        label={label}
+        multiple={false}
         onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value)}
-        value={field.state.value || ''}
-      >
-        <option disabled={!allowEmptyOption} value="">
-          {placeholder ?? `Pick a ${label.toLowerCase()}`}
-        </option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        onChange={([value]) => field.handleChange(value)}
+        options={
+          allowEmptyOption
+            ? [
+                {
+                  label: placeholder ?? `Pick a ${label.toLowerCase()}`,
+                  value: '',
+                },
+                ...options,
+              ]
+            : options
+        }
+        placeholder={placeholder ?? `Pick a ${label.toLowerCase()}`}
+        searchable={false}
+        selected={
+          field.state.value ? [field.state.value] : allowEmptyOption ? [''] : []
+        }
+      />
     </FieldWrapper>
   );
 }

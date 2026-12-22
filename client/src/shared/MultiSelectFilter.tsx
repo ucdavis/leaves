@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import type { AriaAttributes } from 'react';
 import { Command } from 'cmdk';
 import {
   autoUpdate,
@@ -29,16 +30,23 @@ export interface FilterOption {
   value: string;
 }
 
-interface MultiSelectFilterProps {
+interface MultiSelectFilterProps
+  extends Pick<
+    AriaAttributes,
+    'aria-describedby' | 'aria-invalid' | 'aria-required'
+  > {
   allowClear?: boolean;
   allowFlip?: boolean;
   appearance?: 'filter' | 'select';
+  className?: string;
   disabled?: boolean;
   emptyText?: string;
+  id?: string;
   label: string;
   loading?: boolean;
   /** Single-select when false: picking a value replaces the selection and closes. */
   multiple?: boolean;
+  onBlur?: () => void;
   onChange: (values: string[]) => void;
   /** Called with the typed search text, for options fetched from the server. */
   onSearchChange?: (search: string) => void;
@@ -59,13 +67,19 @@ interface MultiSelectFilterProps {
  */
 export function MultiSelectFilter({
   allowClear = true,
-  allowFlip = true,
+  allowFlip = false,
   appearance = 'filter',
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
+  'aria-required': required,
+  className,
   disabled = false,
   emptyText = 'No matches',
+  id,
   label,
   loading = false,
   multiple = true,
+  onBlur,
   onChange,
   onSearchChange,
   options,
@@ -77,13 +91,20 @@ export function MultiSelectFilter({
 }: MultiSelectFilterProps) {
   const [open, setOpenState] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   // The search box remounts empty, so the caller's search must start over too.
   const setOpen = (next: boolean) => {
+    if (next) {
+      // Native modal dialogs make portals outside their top layer inert.
+      setPortalRoot(triggerRef.current?.closest('dialog') ?? null);
+    }
     setOpenState(next);
     if (!next) {
       onSearchChange?.('');
+      onBlur?.();
     }
   };
 
@@ -97,8 +118,9 @@ export function MultiSelectFilter({
       ...(allowFlip ? [flip({ padding: 8 })] : []),
       shift({ padding: 8 }),
       size({
-        apply({ elements, rects }) {
+        apply({ availableHeight, elements, rects }) {
           Object.assign(elements.floating.style, {
+            '--dropdown-max-height': `${Math.max(0, availableHeight)}px`,
             minWidth: `${rects.reference.width}px`,
           });
         },
@@ -108,6 +130,7 @@ export function MultiSelectFilter({
     onOpenChange: setOpen,
     open,
     placement: 'bottom-start',
+    strategy: 'fixed',
     whileElementsMounted: autoUpdate,
   });
 
@@ -150,17 +173,35 @@ export function MultiSelectFilter({
     return [...map.entries()];
   }, [options]);
 
+  const Trigger = appearance === 'select' ? 'button' : 'div';
+
   return (
     <>
-      <div
+      <Trigger
+        {...(appearance === 'select'
+          ? { disabled, type: 'button' as const }
+          : {})}
+        aria-describedby={describedBy}
         aria-disabled={disabled}
+        aria-invalid={invalid}
         aria-label={label}
+        aria-required={required}
         className={`${
-          appearance === 'select'
+          className ??
+          (appearance === 'select'
             ? 'select select-bordered w-full min-w-0 text-left'
-            : 'flex min-h-10 w-full min-w-0 max-w-full flex-wrap items-center gap-1 overflow-x-hidden rounded-lg border border-base-300 bg-base-100 px-2 py-1.5 text-sm'
+            : 'flex min-h-10 w-full min-w-0 max-w-full flex-wrap items-center gap-1 overflow-x-hidden rounded-lg border border-base-300 bg-base-100 px-2 py-1.5 text-sm')
         } ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${open ? 'ring-2 ring-primary' : ''}`}
-        ref={setReference}
+        id={id}
+        onBlur={() => {
+          if (!open) {
+            onBlur?.();
+          }
+        }}
+        ref={(element: HTMLButtonElement | HTMLDivElement | null) => {
+          triggerRef.current = element;
+          setReference(element);
+        }}
         role="combobox"
         tabIndex={disabled ? -1 : 0}
         {...getReferenceProps()}
@@ -208,10 +249,10 @@ export function MultiSelectFilter({
         {appearance === 'filter' ? (
           <ChevronUpDownIcon className="ml-auto h-4 w-4 shrink-0 text-base-content/70" />
         ) : null}
-      </div>
+      </Trigger>
 
       {open ? (
-        <FloatingPortal>
+        <FloatingPortal root={portalRoot ?? undefined}>
           <FloatingFocusManager
             context={context}
             initialFocus={searchable ? inputRef : listRef}
@@ -227,7 +268,7 @@ export function MultiSelectFilter({
               {/* Plain case-insensitive substring match; cmdk's default fuzzy
                   matching surfaces too many unrelated codes. */}
               <Command
-                className="flex max-h-80 flex-col"
+                className="flex max-h-[min(20rem,var(--dropdown-max-height))] flex-col"
                 filter={(value, search) =>
                   value.toLowerCase().includes(search.toLowerCase()) ? 1 : 0
                 }
@@ -236,7 +277,7 @@ export function MultiSelectFilter({
                 shouldFilter={searchable && shouldFilter}
               >
                 {searchable ? (
-                  <div className="border-b border-base-200 p-2">
+                  <div className="shrink-0 border-b border-base-200 p-2">
                     <Command.Input
                       aria-label={`Search ${label}`}
                       className="input input-sm input-bordered w-full"
@@ -247,7 +288,7 @@ export function MultiSelectFilter({
                   </div>
                 ) : null}
                 <Command.List
-                  className="overflow-y-auto p-1"
+                  className="min-h-0 overflow-y-auto p-1"
                   label={`${label} choices`}
                   ref={listRef}
                   tabIndex={-1}
