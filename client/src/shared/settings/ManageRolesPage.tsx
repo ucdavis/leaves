@@ -313,6 +313,30 @@ export function ManageRolesPage() {
           <h2 className="text-2xl font-semibold text-primary">Manage Roles</h2>
 
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4 xl:items-end">
+            <label className="form-control">
+              <span className="label-text font-medium">Person</span>
+              <PersonSearchField
+                isOpen={isPersonSearchOpen}
+                isSearching={personSearch.isFetching}
+                onChangeOpen={setIsPersonSearchOpen}
+                onChangeQuery={(value) => {
+                  setPersonQuery(value);
+                  setSelectedUser(null);
+                  setIsPersonSearchOpen(true);
+                }}
+                onSelectUser={(user) => {
+                  setSelectedUser(user);
+                  setPersonQuery(user.name);
+                  setIsPersonSearchOpen(false);
+                  setError(null);
+                }}
+                query={personQuery}
+                searchFailed={personSearch.isError}
+                selectedIamId={iamId}
+                users={personSearch.data ?? []}
+              />
+            </label>
+
             {canAssignAllRoles ? (
               <div className="form-control">
                 <span className="label-text font-medium">Role</span>
@@ -343,29 +367,6 @@ export function ManageRolesPage() {
             ) : (
               <p className="font-medium">Assign department chairs</p>
             )}
-            <label className="form-control">
-              <span className="label-text font-medium">Person</span>
-              <PersonSearchField
-                isOpen={isPersonSearchOpen}
-                isSearching={personSearch.isFetching}
-                onChangeOpen={setIsPersonSearchOpen}
-                onChangeQuery={(value) => {
-                  setPersonQuery(value);
-                  setSelectedUser(null);
-                  setIsPersonSearchOpen(true);
-                }}
-                onSelectUser={(user) => {
-                  setSelectedUser(user);
-                  setPersonQuery(user.name);
-                  setIsPersonSearchOpen(false);
-                  setError(null);
-                }}
-                query={personQuery}
-                searchFailed={personSearch.isError}
-                selectedIamId={iamId}
-                users={personSearch.data ?? []}
-              />
-            </label>
 
             {roleType !== 'admin' ? (
               <div className="form-control">
