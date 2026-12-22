@@ -84,14 +84,10 @@ public class CaoDepartmentSettingsTests
     }
 
     [Fact]
-    public async Task Cao_can_assign_a_chair_and_add_and_remove_routing_addresses_in_their_department()
+    public async Task Cao_can_add_and_remove_routing_addresses_in_their_department()
     {
         using var db = CreateDatabase();
         var controller = CreateController(db, Principal(db, "CAO"));
-        (await controller.UpdateDepartment("D1", Update(chair: "faculty1"), default)).Should().BeOfType<NoContentResult>();
-        db.DepartmentChairAssignments.Should().ContainSingle(item => item.IamId == "faculty1" && item.CreatedByAppUserId == 1);
-        (await controller.UpdateDepartment("D1", Update(chair: "faculty3"), default)).Should().BeOfType<ObjectResult>()
-            .Which.Value.Should().BeOfType<ValidationProblemDetails>();
         (await controller.AddRoutingEmail("D1", new("service@example.test"), default)).Should().BeOfType<NoContentResult>();
         var routing = db.DepartmentEmailRoutings.Single();
         routing.UpdatedByAppUserId.Should().Be(1);
@@ -110,7 +106,7 @@ public class CaoDepartmentSettingsTests
     {
         using var db = CreateDatabase();
         var controller = CreateController(db, Principal(db, "CAO"));
-        var request = new DepartmentSettingsController.UpdateDepartmentRequest(name, clusterId, clusterIdSet, "auto", false, null, false);
+        var request = new DepartmentSettingsController.UpdateDepartmentRequest(name, clusterId, clusterIdSet, "auto", false);
         (await controller.UpdateDepartment("D1", request, default)).Should().BeOfType<ForbidResult>();
         db.Departments.Single(item => item.DepartmentCode == "D1").WorkflowMode.Should().Be(WorkflowMode.ApprovalRequired);
     }
@@ -124,15 +120,15 @@ public class CaoDepartmentSettingsTests
             .Which.Value.Should().BeOfType<AdminDepartmentsResponse>().Subject;
         response.Departments.Should().Contain(item => item.Id == "D3");
         response.Departments.Should().Contain(item => item.Id == "UNASSIGNED");
-        (await controller.UpdateDepartment("D3", new("Renamed", null, false, null, false, null, false), default))
+        (await controller.UpdateDepartment("D3", new("Renamed", null, false, null, false), default))
             .Should().BeOfType<NoContentResult>();
     }
 
-    private static DepartmentSettingsController.UpdateDepartmentRequest Update(string? approvalMode = null, string? chair = null) =>
-        new(null, null, false, approvalMode, false, chair, chair != null);
+    private static DepartmentSettingsController.UpdateDepartmentRequest Update(string? approvalMode = null) =>
+        new(null, null, false, approvalMode, false);
 
     private static DepartmentSettingsController CreateController(AppDbContext db, ClaimsPrincipal principal) => new(
-        db, new AdminDirectoryDataService(db), new AdminDirectoryService(new AdminDirectoryDataService(db)),
+        db, new AdminDirectoryService(new AdminDirectoryDataService(db)),
         new LeaveRequestNotificationQueue(db, NullLogger<LeaveRequestNotificationQueue>.Instance),
         new EmailDeliveryWakeSignal(), null!, new DepartmentSettingsAccessService(db))
     {
@@ -158,6 +154,7 @@ public class CaoDepartmentSettingsTests
                 DepartmentCode = $"D{id}", DepartmentName = $"Department {id}", ClusterId = id,
                 WorkflowMode = WorkflowMode.ApprovalRequired,
             });
+            db.Set<Person>().Add(new Person { IamId = $"faculty{id}", IsEmployee = true, IsFaculty = true });
             db.Set<CurrentFacultyWithAccrual>().Add(new CurrentFacultyWithAccrual
             {
                 IamId = $"faculty{id}", DisplayName = $"Faculty {id}", ResolvedReportingDepartmentCode = $"D{id}",

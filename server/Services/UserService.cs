@@ -213,7 +213,10 @@ public class UserService : IUserService
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var isAdmin = await _dbContext.AppAdminAssignments
+        var directoryPerson = await _dbContext.People.FirstOrDefaultAsync(person => person.IamId.Trim() == iamId);
+        var isEmployee = directoryPerson?.IsEmployee == true;
+        var isFacultyEmployee = isEmployee && directoryPerson?.IsFaculty == true;
+        var isAdmin = isEmployee && await _dbContext.AppAdminAssignments
             .AsNoTracking()
             .AnyAsync(assignment => assignment.IamId.Trim() == iamId);
         var hasCurrentAccrualBalance = await (
@@ -223,13 +226,9 @@ public class UserService : IUserService
                 where person.IamId.Trim() == iamId
                 select balance.EmployeeId)
             .AnyAsync();
-        var isFaculty = hasCurrentAccrualBalance && await _dbContext.People
-            .AnyAsync(person =>
-                person.IamId.Trim() == iamId &&
-                person.IsEmployee == true &&
-                person.IsFaculty == true);
+        var isFaculty = hasCurrentAccrualBalance && isFacultyEmployee;
         // Approval duties do not require the chair to have tracked leave balances.
-        var isChair = await _dbContext.DepartmentChairAssignments
+        var isChair = isFacultyEmployee && await _dbContext.DepartmentChairAssignments
             .AsNoTracking()
             .AnyAsync(assignment =>
                 assignment.IamId.Trim() == iamId &&
@@ -237,7 +236,7 @@ public class UserService : IUserService
                 assignment.EffectiveStartDate <= today &&
                 (!assignment.EffectiveEndDateExclusive.HasValue ||
                     assignment.EffectiveEndDateExclusive.Value > today));
-        var isCao = await _dbContext.ClusterCaoAssignments
+        var isCao = isEmployee && await _dbContext.ClusterCaoAssignments
             .AsNoTracking()
             .AnyAsync(assignment =>
                 assignment.IamId.Trim() == iamId &&

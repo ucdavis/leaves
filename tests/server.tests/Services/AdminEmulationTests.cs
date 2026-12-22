@@ -444,6 +444,7 @@ public class SystemEmulationTests
         EmployeeId = "emp123  ",
         Email = "target@example.com ",
         FullName = "Target Person",
+        IsEmployee = true,
         UserId = "target  ",
     });
 

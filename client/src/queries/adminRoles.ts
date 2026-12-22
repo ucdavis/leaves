@@ -5,6 +5,7 @@ export type AdminAssignableRoleType = 'admin' | 'cao' | 'chair';
 
 export type AdminRoleAssignment = {
   active: boolean;
+  closed: boolean;
   effectiveEndDate: string | null;
   effectiveStartDate: string | null;
   email: string;
@@ -67,6 +68,23 @@ export const adminCandidatesQueryOptions = (query: string) => {
         signal
       ),
     queryKey: ['admin', 'adminCandidates', term] as const,
+  });
+};
+
+export const roleCandidatesQueryOptions = (
+  query: string,
+  role: AdminAssignableRoleType
+) => {
+  const term = query.trim();
+  return queryOptions({
+    enabled: term.length >= 2 && term.length <= 128,
+    queryFn: ({ signal }): Promise<AdminRoleUserOption[]> =>
+      fetchJson<AdminRoleUserOption[]>(
+        `/api/admin/roles/candidates?role=${role}&query=${encodeURIComponent(term)}`,
+        {},
+        signal
+      ),
+    queryKey: ['admin', 'roleCandidates', role, term] as const,
   });
 };
 

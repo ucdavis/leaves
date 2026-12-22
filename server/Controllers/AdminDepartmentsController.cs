@@ -25,7 +25,7 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
         AdminDirectoryService adminDirectoryService,
         IOptions<DepartmentNotificationOptions> departmentNotificationOptions,
         IUserService userService)
-        : base(db, adminDirectoryDataService, userService)
+        : base(db, userService)
     {
         _adminDirectoryDataService = adminDirectoryDataService;
         _adminDirectoryService = adminDirectoryService;
@@ -270,13 +270,23 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
             return NotFound();
         }
 
-        var chairUpdateResult = await UpdateDepartmentChairAssignmentAsync(
-            department.DepartmentCode,
-            null,
-            cancellationToken);
-        if (chairUpdateResult != null)
+        var adminUserId = await GetAuthenticatedAppUserId(cancellationToken);
+        if (adminUserId == null)
         {
-            return chairUpdateResult;
+            return ValidationProblem("The authenticated admin must have an AppUser row before departments can be deactivated.");
+        }
+
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+        // Deactivation closes current chair access while preserving assignment history.
+        var chairAssignments = await _db.DepartmentChairAssignments
+            .Where(assignment => assignment.DepartmentCode == departmentCode && assignment.ClosedUtc == null &&
+                assignment.EffectiveStartDate <= today &&
+                (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > today))
+            .ToListAsync(cancellationToken);
+        foreach (var assignment in chairAssignments)
+        {
+            AdminRolesService.CloseDepartmentChairAssignment(assignment, adminUserId.Value, now, today);
         }
 
         department.IsActive = false;

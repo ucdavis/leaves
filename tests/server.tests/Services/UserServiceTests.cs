@@ -278,6 +278,33 @@ public class UserServiceTests
         (await service.GetRolesForUser(user.EntraObjectId.ToString())).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, null, false)]
+    [InlineData(false, true, false)]
+    [InlineData(null, true, false)]
+    public async Task Role_recognition_enforces_People_eligibility_without_requiring_chair_accruals(bool? isEmployee, bool? isFaculty, bool expectedChair)
+    {
+        using var db = TestDbContextFactory.CreateInMemory();
+        AddRoleAssignmentScope(db);
+        var user = AddDirectoryUser(db, "eligible", hasAccrualBalance: false);
+        var person = db.Set<Person>().Local.Single();
+        person.IsEmployee = isEmployee;
+        person.IsFaculty = isFaculty;
+        db.AppAdminAssignments.Add(new AppAdminAssignment { IamId = user.IamId });
+        db.DepartmentChairAssignments.Add(CreateChairAssignment(user.IamId, user.Id, DateOnly.FromDateTime(DateTime.UtcNow), null, null));
+        db.ClusterCaoAssignments.Add(new ClusterCaoAssignment { IamId = user.IamId, ClusterId = 1, EffectiveStartDate = DateOnly.FromDateTime(DateTime.UtcNow) });
+        await db.SaveChangesAsync();
+
+        var roles = await new UserService(NullLogger<UserService>.Instance, db).GetRolesForUser(user.EntraObjectId.ToString());
+
+        roles.Contains("Chair").Should().Be(expectedChair);
+        roles.Contains("Admin").Should().Be(isEmployee == true);
+        roles.Contains("CAO").Should().Be(isEmployee == true);
+        roles.Should().NotContain("Faculty");
+    }
+
     private static AppUser AddDirectoryUser(
         AppDbContext db,
         string iamId,

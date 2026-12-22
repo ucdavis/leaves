@@ -26,7 +26,7 @@ public class DepartmentSettingsAuthorizationTests
             ? new ClaimsIdentity()
             : new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "Test"));
         var actions = GetActions(services);
-        actions.Should().HaveCount(17);
+        actions.Should().HaveCount(26);
 
         foreach (var action in actions)
         {
@@ -36,7 +36,9 @@ public class DepartmentSettingsAuthorizationTests
             policy.Should().NotBeNull();
             var result = await authorization.AuthorizeAsync(principal, null, policy!);
             var expected = role == "Admin" ||
-                (role == "CAO" && action.ControllerTypeInfo.AsType() == typeof(DepartmentSettingsController));
+                (role == "CAO" && (action.ControllerTypeInfo.AsType() == typeof(DepartmentSettingsController) ||
+                    (action.ControllerTypeInfo.AsType() == typeof(RolesController) &&
+                     new[] { "GetRolesAsync", "SearchCandidatesAsync", "AddChairAsync", "RemoveChairAsync" }.Contains(action.MethodInfo.Name))));
             result.Succeeded.Should().Be(expected, $"{role ?? "anonymous"} access to {action.DisplayName}");
         }
     }
@@ -67,7 +69,8 @@ public class DepartmentSettingsAuthorizationTests
             .OfType<ControllerActionDescriptor>()
             .Where(action => action.ControllerTypeInfo.AsType() == typeof(AdminController) ||
                 action.ControllerTypeInfo.AsType() == typeof(AdminDepartmentsController) ||
-                action.ControllerTypeInfo.AsType() == typeof(DepartmentSettingsController))
+                action.ControllerTypeInfo.AsType() == typeof(DepartmentSettingsController) ||
+                action.ControllerTypeInfo.AsType() == typeof(RolesController))
             .ToArray();
 
     private static ServiceProvider CreateServices()

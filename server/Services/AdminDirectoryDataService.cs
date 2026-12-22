@@ -171,6 +171,30 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<string>> SearchRoleCandidateIdsAsync(
+        string? query,
+        bool forChair,
+        CancellationToken cancellationToken)
+    {
+        var term = query?.Trim() ?? string.Empty;
+        if (term.Length < 2 || term.Length > 128)
+        {
+            return [];
+        }
+
+        return await _db.People
+            .Where(person => person.IsEmployee == true && (!forChair || person.IsFaculty == true) &&
+                ((person.EmployeeId != null && person.EmployeeId.StartsWith(term)) ||
+                 (person.FullName != null && person.FullName.Contains(term)) ||
+                 (person.Email != null && person.Email.Contains(term))))
+            .OrderBy(person => person.EmployeeId == term ? 0 : 1)
+            .ThenBy(person => person.FullName)
+            .ThenBy(person => person.IamId)
+            .Select(person => person.IamId)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<AdminStatusDirectoryData> LoadStatusDirectoryDataAsync(CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -206,7 +230,8 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
                     person.IamId,
                     person.FullName,
                     person.Email,
-                    person.EmployeeId))
+                    person.EmployeeId,
+                    person.IsFaculty))
                 .ToListAsync(cancellationToken),
             CurrentFaculty: await _db.CurrentFacultyWithAccrual
                 .Where(employee => ids.Contains(employee.IamId))
@@ -250,21 +275,19 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
             .AnyAsync(person => person.IsEmployee == true && person.IamId == normalizedIamId, cancellationToken);
     }
 
-    public async Task<bool> IsCurrentFacultyInDepartmentAsync(
+    public async Task<bool> IsEligibleChairAsync(
         string iamId,
-        string departmentCode,
         CancellationToken cancellationToken)
     {
         var normalizedIamId = iamId.Trim();
-        var normalizedDepartmentCode = departmentCode.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedIamId) || string.IsNullOrWhiteSpace(normalizedDepartmentCode))
+        if (string.IsNullOrWhiteSpace(normalizedIamId))
         {
             return false;
         }
 
-        return await _db.CurrentFacultyWithAccrual
-            .AnyAsync(employee => employee.IamId == normalizedIamId &&
-                                  employee.ResolvedReportingDepartmentCode == normalizedDepartmentCode,
+        return await _db.People
+            .AnyAsync(person => person.IamId == normalizedIamId &&
+                               person.IsEmployee == true && person.IsFaculty == true,
                 cancellationToken);
     }
 
@@ -404,7 +427,8 @@ public sealed record DirectoryEmployee(
     string IamId,
     string? DisplayName,
     string? Email,
-    string? EmployeeId = null);
+    string? EmployeeId = null,
+    bool? IsFaculty = null);
 
 public sealed record AdminRoleAssignmentsData(
     IReadOnlyList<AppAdminAssignment> AdminAssignments,

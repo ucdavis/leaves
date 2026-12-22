@@ -21,13 +21,12 @@ public sealed class DepartmentSettingsController : DepartmentControllerBase
 
     public DepartmentSettingsController(
         AppDbContext db,
-        AdminDirectoryDataService adminDirectoryDataService,
         AdminDirectoryService adminDirectoryService,
         ILeaveRequestNotificationQueue notificationQueue,
         IEmailDeliveryWakeSignal emailDeliveryWakeSignal,
         IUserService userService,
         DepartmentSettingsAccessService settingsAccess)
-        : base(db, adminDirectoryDataService, userService)
+        : base(db, userService)
     {
         _adminDirectoryService = adminDirectoryService;
         _notificationQueue = notificationQueue;
@@ -145,18 +144,6 @@ public sealed class DepartmentSettingsController : DepartmentControllerBase
                 actor,
                 now,
                 cancellationToken);
-        }
-
-        if (request.ChairUserIdSet)
-        {
-            var chairUpdateResult = await UpdateDepartmentChairAssignmentAsync(
-                department.DepartmentCode,
-                request.ChairUserId,
-                cancellationToken);
-            if (chairUpdateResult != null)
-            {
-                return chairUpdateResult;
-            }
         }
 
         department.UpdatedUtc = DateTime.UtcNow;
@@ -348,6 +335,6 @@ public sealed class DepartmentSettingsController : DepartmentControllerBase
         return Ok(new { pendingRequestCount });
     }
 
-    public sealed record UpdateDepartmentRequest(string? Name, int? ClusterId, bool ClusterIdSet, string? ApprovalMode, bool ApprovePendingRequests, string? ChairUserId, bool ChairUserIdSet);
+    public sealed record UpdateDepartmentRequest(string? Name, int? ClusterId, bool ClusterIdSet, string? ApprovalMode, bool ApprovePendingRequests);
     public sealed record UpsertRoutingEmailRequest(string? Address);
 }

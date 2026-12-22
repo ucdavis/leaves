@@ -10,39 +10,82 @@ using Server.Services;
 
 namespace Server.Controllers;
 
-[Authorize(Policy = "AdminOnly")]
+[Authorize(Policy = "DepartmentSettings")]
 [Route("api/admin/roles")]
-public sealed class AdminRolesController : ApiControllerBase
+public sealed class RolesController : ApiControllerBase
 {
     private readonly AppDbContext _db;
     private readonly AdminRolesService _adminRolesService;
     private readonly AdminDirectoryDataService _directoryDataService;
     private readonly IUserService _userService;
+    private readonly DepartmentSettingsAccessService _settingsAccess;
 
-    public AdminRolesController(
+    public RolesController(
         AppDbContext db,
         AdminRolesService adminRolesService,
         AdminDirectoryDataService directoryDataService,
-        IUserService userService)
+        IUserService userService,
+        DepartmentSettingsAccessService settingsAccess)
     {
         _db = db;
         _adminRolesService = adminRolesService;
         _directoryDataService = directoryDataService;
         _userService = userService;
+        _settingsAccess = settingsAccess;
     }
 
     [HttpGet]
     public async Task<IActionResult> GetRolesAsync(CancellationToken cancellationToken)
     {
-        return Ok(await _adminRolesService.GetRolesAsync(cancellationToken));
+        var response = await _adminRolesService.GetRolesAsync(cancellationToken);
+        var scope = await _settingsAccess.GetScopeAsync(User, cancellationToken);
+        if (scope.IsAdmin)
+        {
+            return Ok(response);
+        }
+
+        var departmentCodes = await _db.Departments
+            .Where(department => department.ClusterId.HasValue && scope.ClusterIds.Contains(department.ClusterId.Value))
+            .Select(department => department.DepartmentCode)
+            .ToListAsync(cancellationToken);
+        var allowedDepartments = departmentCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Ok(response with
+        {
+            Assignments = response.Assignments.Where(assignment => assignment.Type == "chair" &&
+                assignment.TargetId != null && allowedDepartments.Contains(assignment.TargetId)).ToList(),
+            Departments = response.Departments.Where(department => allowedDepartments.Contains(department.Id)).ToList(),
+            Clusters = [],
+            Users = [],
+        });
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpGet("admin-candidates")]
     public async Task<IActionResult> SearchAdminCandidatesAsync([FromQuery] string? query, CancellationToken cancellationToken)
     {
         return Ok(await _adminRolesService.SearchAdminCandidatesAsync(query, cancellationToken));
     }
 
+    [HttpGet("candidates")]
+    public async Task<IActionResult> SearchCandidatesAsync([FromQuery] string? query, [FromQuery] string? role, CancellationToken cancellationToken)
+    {
+        if (role != "admin" && role != "cao" && role != "chair")
+        {
+            return ValidationProblem("Select a valid role.");
+        }
+        if (role != "chair" && !DepartmentSettingsAccessService.IsAdmin(User))
+        {
+            return Forbid();
+        }
+        var scope = await _settingsAccess.GetScopeAsync(User, cancellationToken);
+        if (!scope.IsAdmin && scope.ClusterIds.Count == 0)
+        {
+            return Forbid();
+        }
+        return Ok(await _adminRolesService.SearchRoleCandidatesAsync(query, role == "chair", cancellationToken));
+    }
+
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost("admins")]
     public async Task<IActionResult> AddAdminAsync([FromBody] AddAdminRequest request, CancellationToken cancellationToken)
     {
@@ -83,6 +126,7 @@ public sealed class AdminRolesController : ApiControllerBase
         return NoContent();
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost("caos")]
     public async Task<IActionResult> AddCaoAsync([FromBody] AddCaoRequest request, CancellationToken cancellationToken)
     {
@@ -107,13 +151,21 @@ public sealed class AdminRolesController : ApiControllerBase
             return ValidationProblem("Selected cluster is inactive.");
         }
 
-        var hasActiveAssignment = await HasActiveClusterCaoAssignmentAsync(
-            request.ClusterId,
-            validationResult.StartDate!.Value,
-            cancellationToken);
-        if (hasActiveAssignment)
+        await using var transaction = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
+        var currentAssignments = await _db.ClusterCaoAssignments
+            .Where(assignment => assignment.ClusterId == request.ClusterId && assignment.ClosedUtc == null &&
+                assignment.EffectiveStartDate <= validationResult.StartDate!.Value &&
+                (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > validationResult.StartDate.Value))
+            .ToListAsync(cancellationToken);
+        if (currentAssignments.Count == 1 && string.Equals(currentAssignments[0].IamId.Trim(), validationResult.IamId, StringComparison.OrdinalIgnoreCase))
         {
-            return Conflict("This cluster already has an active CAO assignment.");
+            return NoContent();
+        }
+        foreach (var assignment in currentAssignments)
+        {
+            AdminRolesService.CloseClusterCaoAssignment(assignment, validationResult.CreatedByAppUserId, DateTime.UtcNow, validationResult.StartDate!.Value);
         }
 
         _db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
@@ -126,12 +178,21 @@ public sealed class AdminRolesController : ApiControllerBase
         });
 
         await _db.SaveChangesAsync(cancellationToken);
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
         return NoContent();
     }
 
     [HttpPost("chairs")]
     public async Task<IActionResult> AddChairAsync([FromBody] AddChairRequest request, CancellationToken cancellationToken)
     {
+        var requestedDepartmentCode = request.DepartmentCode?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (!await _settingsAccess.CanManageDepartmentAsync(User, requestedDepartmentCode, cancellationToken))
+        {
+            return Forbid();
+        }
         var validationResult = await ValidateImmediateAssignmentAsync(
             iamId: request.IamId,
             cancellationToken: cancellationToken);
@@ -154,23 +215,29 @@ public sealed class AdminRolesController : ApiControllerBase
             return ValidationProblem("Selected department is inactive.");
         }
 
-        var isCurrentFacultyInDepartment = await _directoryDataService.IsCurrentFacultyInDepartmentAsync(
+        var isEligibleChair = await _directoryDataService.IsEligibleChairAsync(
             validationResult.IamId!,
-            departmentCode,
             cancellationToken);
-        if (!isCurrentFacultyInDepartment)
+        if (!isEligibleChair)
         {
-            return ValidationProblem("Selected chair must be a current faculty member in this department.");
+            return ValidationProblem("Selected chair must be an employee and faculty member in People.");
         }
 
-        var hasActiveAssignment = await HasActiveDepartmentChairAssignmentAsync(
-            departmentCode,
-            validationResult.IamId!,
-            validationResult.StartDate!.Value,
-            cancellationToken);
-        if (hasActiveAssignment)
+        await using var transaction = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
+        var currentAssignments = await _db.DepartmentChairAssignments
+            .Where(assignment => assignment.DepartmentCode == departmentCode && assignment.ClosedUtc == null &&
+                assignment.EffectiveStartDate <= validationResult.StartDate!.Value &&
+                (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > validationResult.StartDate.Value))
+            .ToListAsync(cancellationToken);
+        if (currentAssignments.Count == 1 && string.Equals(currentAssignments[0].IamId.Trim(), validationResult.IamId, StringComparison.OrdinalIgnoreCase))
         {
-            return Conflict("That user already has an active department chair assignment for this department.");
+            return NoContent();
+        }
+        foreach (var assignment in currentAssignments)
+        {
+            AdminRolesService.CloseDepartmentChairAssignment(assignment, validationResult.CreatedByAppUserId, DateTime.UtcNow, validationResult.StartDate!.Value);
         }
 
         _db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
@@ -183,9 +250,14 @@ public sealed class AdminRolesController : ApiControllerBase
         });
 
         await _db.SaveChangesAsync(cancellationToken);
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
         return NoContent();
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpDelete("admins/{id:int}")]
     public async Task<IActionResult> RemoveAdminAsync(int id, CancellationToken cancellationToken)
     {
@@ -220,6 +292,7 @@ public sealed class AdminRolesController : ApiControllerBase
         return NoContent();
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpDelete("caos/{id:int}")]
     public async Task<IActionResult> RemoveCaoAsync(int id, CancellationToken cancellationToken)
     {
@@ -227,6 +300,11 @@ public sealed class AdminRolesController : ApiControllerBase
         if (assignment == null)
         {
             return NotFound();
+        }
+
+        if (assignment.ClosedUtc != null)
+        {
+            return NoContent();
         }
 
         return await CloseAssignmentAsync(
@@ -242,6 +320,16 @@ public sealed class AdminRolesController : ApiControllerBase
         if (assignment == null)
         {
             return NotFound();
+        }
+
+        if (!await _settingsAccess.CanManageDepartmentAsync(User, assignment.DepartmentCode, cancellationToken))
+        {
+            return Forbid();
+        }
+
+        if (assignment.ClosedUtc != null)
+        {
+            return NoContent();
         }
 
         return await CloseAssignmentAsync(
@@ -296,38 +384,6 @@ public sealed class AdminRolesController : ApiControllerBase
             DateOnly.FromDateTime(DateTime.UtcNow),
             createdByAppUserId,
             null);
-    }
-
-    private Task<bool> HasActiveClusterCaoAssignmentAsync(
-        int clusterId,
-        DateOnly onDate,
-        CancellationToken cancellationToken,
-        int? excludeAssignmentId = null)
-    {
-        return _db.ClusterCaoAssignments.AnyAsync(
-            assignment => assignment.ClusterId == clusterId &&
-                          assignment.ClosedUtc == null &&
-                          assignment.EffectiveStartDate <= onDate &&
-                          (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > onDate) &&
-                          (!excludeAssignmentId.HasValue || assignment.Id != excludeAssignmentId.Value),
-            cancellationToken);
-    }
-
-    private Task<bool> HasActiveDepartmentChairAssignmentAsync(
-        string departmentCode,
-        string iamId,
-        DateOnly onDate,
-        CancellationToken cancellationToken,
-        int? excludeAssignmentId = null)
-    {
-        return _db.DepartmentChairAssignments.AnyAsync(
-            assignment => assignment.DepartmentCode == departmentCode &&
-                          assignment.ClosedUtc == null &&
-                          assignment.IamId == iamId &&
-                          assignment.EffectiveStartDate <= onDate &&
-                          (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > onDate) &&
-                          (!excludeAssignmentId.HasValue || assignment.Id != excludeAssignmentId.Value),
-            cancellationToken);
     }
 
     private async Task<int?> GetAuthenticatedAppUserId(CancellationToken cancellationToken)

@@ -29,7 +29,8 @@ public sealed class DepartmentSettingsAccessService(AppDbContext db)
         var clusterIds = await (
             from assignment in db.ClusterCaoAssignments.AsNoTracking()
             join user in db.AppUsers.AsNoTracking() on assignment.IamId equals user.IamId
-            where user.EntraObjectId == objectId && assignment.ClosedUtc == null &&
+            join person in db.People on assignment.IamId equals person.IamId
+            where user.EntraObjectId == objectId && person.IsEmployee == true && assignment.ClosedUtc == null &&
                   assignment.EffectiveStartDate <= today &&
                   (!assignment.EffectiveEndDateExclusive.HasValue || today < assignment.EffectiveEndDateExclusive.Value)
             select assignment.ClusterId)

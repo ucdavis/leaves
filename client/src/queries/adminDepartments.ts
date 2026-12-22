@@ -227,7 +227,6 @@ export async function updateAdminDepartment({
   signal?: AbortSignal;
   updates: UpdateAdminDepartmentInput;
 }) {
-  const chairUserIdWasProvided = Object.hasOwn(updates, 'chairUserId');
   const clusterIdWasProvided = Object.hasOwn(updates, 'clusterId');
 
   await fetchJson<void>(
@@ -236,8 +235,6 @@ export async function updateAdminDepartment({
       body: JSON.stringify({
         approvalMode: updates.approvalMode,
         approvePendingRequests: updates.approvePendingRequests ?? false,
-        chairUserId: updates.chairUserId,
-        chairUserIdSet: chairUserIdWasProvided,
         clusterId: updates.clusterId ? Number(updates.clusterId) : null,
         clusterIdSet: clusterIdWasProvided,
         name: updates.name,
@@ -249,7 +246,7 @@ export async function updateAdminDepartment({
 }
 
 export type UpdateAdminDepartmentInput = Partial<
-  Pick<AdminDepartment, 'approvalMode' | 'chairUserId' | 'clusterId' | 'name'>
+  Pick<AdminDepartment, 'approvalMode' | 'clusterId' | 'name'>
 > & {
   approvePendingRequests?: boolean;
 };
