@@ -113,7 +113,7 @@ test('CAO settings enforce department scope and keep administrative actions rest
   await checkAccessibility(page, 'cao-faculty-roster');
 });
 
-test('CAO can manage routing emails and open department approval and chair controls', async ({
+test('CAO can manage routing emails and open department approval and role controls', async ({
   page,
 }) => {
   await signInAs(page, 'cao', '/settings/departments');
@@ -146,12 +146,34 @@ test('CAO can manage routing emails and open department approval and chair contr
   await page.reload();
   await expect(page.getByRole('table')).toBeVisible();
   await expect(page).toHaveURL(rosterUrl);
-  const setChair = page.getByRole('button', { name: 'Set chair' }).first();
-  await setChair.click();
-  const confirmation = page.getByRole('dialog').filter({
-    has: page.getByRole('button', { name: /^(Add|Change) chair$/ }),
+  await expect(page.getByRole('button', { name: 'Set chair' })).toHaveCount(0);
+  await page.getByRole('link', { exact: true, name: 'Manage Roles' }).click();
+  await expect(page).toHaveURL('/settings/manage-roles');
+  await expect(
+    page.getByRole('heading', { exact: true, name: 'Manage Roles' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('combobox', { exact: true, name: 'Role' })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('combobox', { exact: true, name: 'Cluster' })
+  ).toHaveCount(0);
+  await checkAccessibility(page, 'cao-manage-roles');
+  await page.getByRole('combobox', { name: 'Person' }).fill('Test Faculty');
+  await page.getByRole('option', { name: /Test Faculty/ }).click();
+  await page
+    .getByRole('combobox', { name: 'Department' })
+    .selectOption({ label: 'TEST DEPARTMENT' });
+  await page.getByRole('button', { name: 'Replace assignment' }).click();
+  const confirmation = page.getByRole('dialog', {
+    name: 'Replace Department chair assignment?',
   });
   await expect(confirmation).toBeVisible();
+  await expect(
+    confirmation.getByRole('button', { name: 'Replace role' })
+  ).toBeEnabled();
+  await expect(confirmation).toContainText('Test Faculty');
+  await expect(confirmation).toContainText('Test Chair');
   await checkAccessibility(page, 'cao-chair-confirmation');
   await confirmation.getByRole('button', { name: 'Cancel' }).click();
   await expect(confirmation).toHaveCount(0);
