@@ -647,7 +647,7 @@ export function PersonSearchField({
 
   return (
     <div
-      className="relative mt-2 space-y-2"
+      className="relative mt-2"
       onBlur={(event) => {
         const nextFocusedElement = event.relatedTarget;
 
