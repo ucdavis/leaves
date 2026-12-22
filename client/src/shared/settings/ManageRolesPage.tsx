@@ -38,7 +38,6 @@ type PendingRoleAction =
   | {
       iamId: string;
       kind: 'add';
-      previousName: string | null;
       roleType: AdminAssignableRoleType;
       targetId: string;
       targetName: string | null;
@@ -74,7 +73,7 @@ export function ManageRolesPage() {
   const selectedTarget = targets.find(
     (target) => target.id === targetId && target.active
   );
-  const existingAssignment = data.assignments.find(
+  const existingAssignments = data.assignments.filter(
     (assignment) =>
       assignment.active &&
       assignment.type === roleType &&
@@ -296,7 +295,7 @@ export function ManageRolesPage() {
         id: 'actions',
       },
     ],
-    [activeAdminCount, isSaving]
+    [activeAdminCount, isSaving, setPendingAction]
   );
 
   // Do not expose cached assignments from a previous permission scope while revalidating.
@@ -406,10 +405,6 @@ export function ManageRolesPage() {
                 setPendingAction({
                   iamId,
                   kind: 'add',
-                  previousName:
-                    roleType !== 'admin'
-                      ? (existingAssignment?.name ?? null)
-                      : null,
                   roleType,
                   targetId,
                   targetName:
@@ -425,15 +420,16 @@ export function ManageRolesPage() {
                 ? 'Saving...'
                 : roleType === 'admin'
                   ? 'Add admin'
-                  : existingAssignment
-                    ? 'Replace assignment'
-                    : 'Assign role'}
+                  : 'Assign role'}
             </button>
           </div>
 
-          {roleType !== 'admin' && existingAssignment ? (
+          {roleType !== 'admin' && existingAssignments.length > 0 ? (
             <p className="mt-3 text-sm text-base-content/70">
-              Current {roleLabels[roleType]}: {existingAssignment.name}
+              Current {roleLabels[roleType]} assignments:{' '}
+              {existingAssignments
+                .map((assignment) => assignment.name)
+                .join(', ')}
             </p>
           ) : null}
           {!pendingAction && error ? (
@@ -524,14 +520,12 @@ function getRoleWarningModalText(action: PendingRoleAction) {
   const isAdd = action.kind === 'add';
   const roleType = isAdd ? action.roleType : action.assignment.type;
   const title = isAdd
-    ? `${action.previousName ? 'Replace' : 'Add'} ${roleLabels[roleType]} assignment?`
+    ? `Add ${roleLabels[roleType]} assignment?`
     : roleType === 'admin'
       ? 'Remove admin assignment?'
       : `Close out ${roleLabels[roleType]} assignment?`;
   const confirmLabel = isAdd
-    ? action.previousName
-      ? 'Replace role'
-      : 'Add role'
+    ? 'Add role'
     : roleType === 'admin'
       ? 'Remove'
       : 'Close out assignment';
@@ -600,12 +594,6 @@ function RoleWarningModal({
       title={title}
     >
       {message}
-      {action.kind === 'add' && action.previousName ? (
-        <p className="mt-3">
-          This will replace <strong>{action.previousName}</strong> effective
-          immediately. The previous assignment will remain in the history.
-        </p>
-      ) : null}
       {isRemovingSelf ? (
         <p className="mt-3 font-semibold">
           You are removing your own application admin access. You will no longer

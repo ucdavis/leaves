@@ -151,8 +151,8 @@ public class ApprovalWorkspaceTests
         await db.SaveChangesAsync();
         var data = new AdminDirectoryData(
             AppUsers: [viewer, former, unnamed], Clusters: [cluster],
-            CurrentCaoAssignmentsByCluster: new Dictionary<int, ClusterCaoAssignment>(),
-            CurrentChairAssignmentsByDepartment: new Dictionary<string, DepartmentChairAssignment>(),
+            CurrentCaoAssignmentsByCluster: new Dictionary<int, IReadOnlyList<ClusterCaoAssignment>>(),
+            CurrentChairAssignmentsByDepartment: new Dictionary<string, IReadOnlyList<DepartmentChairAssignment>>(),
             CurrentFaculty: [new CurrentFacultyWithAccrual
             {
                 IamId = "current", DisplayName = "Current Faculty", IsFaculty = true,

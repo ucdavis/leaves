@@ -26,7 +26,7 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
         var currentChairAssignmentsByDepartment = await GetCurrentChairAssignmentsByDepartmentAsync(today, cancellationToken);
         var currentCaoAssignmentsByCluster = await GetCurrentCaoAssignmentsByClusterAsync(today, cancellationToken);
 
-        var chairIamIds = currentChairAssignmentsByDepartment.Values
+        var chairIamIds = currentChairAssignmentsByDepartment.Values.SelectMany(assignments => assignments)
             .Select(assignment => assignment.IamId.Trim())
             .Distinct()
             .ToArray();
@@ -123,10 +123,10 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
 
         return new CurrentRoleAssignmentIds(
             AdminIamIds: adminIamIds,
-            ChairIamIds: currentChairAssignments.Values
+            ChairIamIds: currentChairAssignments.Values.SelectMany(assignments => assignments)
                 .Select(assignment => assignment.IamId.Trim())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase),
-            CaoIamIds: currentCaoAssignments.Values
+            CaoIamIds: currentCaoAssignments.Values.SelectMany(assignments => assignments)
                 .Select(assignment => assignment.IamId.Trim())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase));
     }
@@ -344,7 +344,7 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
                 .ToDictionaryAsync(item => item.Id, cancellationToken);
     }
 
-    private async Task<Dictionary<string, DepartmentChairAssignment>> GetCurrentChairAssignmentsByDepartmentAsync(
+    private async Task<Dictionary<string, IReadOnlyList<DepartmentChairAssignment>>> GetCurrentChairAssignmentsByDepartmentAsync(
         DateOnly today,
         CancellationToken cancellationToken)
     {
@@ -359,10 +359,10 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
 
         return assignments
             .GroupBy(item => item.DepartmentCode.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<DepartmentChairAssignment>)group.ToList(), StringComparer.OrdinalIgnoreCase);
     }
 
-    private async Task<Dictionary<int, ClusterCaoAssignment>> GetCurrentCaoAssignmentsByClusterAsync(
+    private async Task<Dictionary<int, IReadOnlyList<ClusterCaoAssignment>>> GetCurrentCaoAssignmentsByClusterAsync(
         DateOnly today,
         CancellationToken cancellationToken)
     {
@@ -377,15 +377,15 @@ public sealed class AdminDirectoryDataService : IAdminDirectoryDataService
 
         return assignments
             .GroupBy(item => item.ClusterId)
-            .ToDictionary(group => group.Key, group => group.First());
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<ClusterCaoAssignment>)group.ToList());
     }
 }
 
 public sealed record AdminDirectoryData(
     IReadOnlyList<AppUser> AppUsers,
     IReadOnlyList<Cluster> Clusters,
-    IReadOnlyDictionary<int, ClusterCaoAssignment> CurrentCaoAssignmentsByCluster,
-    IReadOnlyDictionary<string, DepartmentChairAssignment> CurrentChairAssignmentsByDepartment,
+    IReadOnlyDictionary<int, IReadOnlyList<ClusterCaoAssignment>> CurrentCaoAssignmentsByCluster,
+    IReadOnlyDictionary<string, IReadOnlyList<DepartmentChairAssignment>> CurrentChairAssignmentsByDepartment,
     IReadOnlyList<CurrentFacultyWithAccrual> CurrentFaculty,
     IReadOnlyDictionary<int, EmployeeReportingDepartmentOverride> CurrentOverridesById,
     IReadOnlyList<Department> Departments,
@@ -394,8 +394,8 @@ public sealed record AdminDirectoryData(
 
 public sealed record AdminStatusDirectoryData(
     IReadOnlyList<Cluster> Clusters,
-    IReadOnlyDictionary<int, ClusterCaoAssignment> CurrentCaoAssignmentsByCluster,
-    IReadOnlyDictionary<string, DepartmentChairAssignment> CurrentChairAssignmentsByDepartment,
+    IReadOnlyDictionary<int, IReadOnlyList<ClusterCaoAssignment>> CurrentCaoAssignmentsByCluster,
+    IReadOnlyDictionary<string, IReadOnlyList<DepartmentChairAssignment>> CurrentChairAssignmentsByDepartment,
     IReadOnlyList<Department> Departments);
 
 public sealed record AdminRoleOptionsData(

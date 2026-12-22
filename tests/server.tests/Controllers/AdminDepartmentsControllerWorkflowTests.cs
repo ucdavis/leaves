@@ -241,9 +241,7 @@ public class AdminDepartmentsControllerWorkflowTests
         var result = await controller.UpdateCluster(
             targetCluster.Id,
             new AdminDepartmentsController.UpdateClusterRequest(
-                Name: "Existing cluster",
-                CaoUserId: null,
-                CaoUserIdSet: false),
+                Name: "Existing cluster"),
             CancellationToken.None);
 
         result.Should().BeOfType<ConflictObjectResult>()
@@ -406,7 +404,6 @@ public class AdminDepartmentsControllerWorkflowTests
     {
         return new AdminDepartmentsController(
             db,
-            new AdminDirectoryDataService(db),
             new AdminDirectoryService(new AdminDirectoryDataService(db)),
             Options.Create(new DepartmentNotificationOptions
             {

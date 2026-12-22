@@ -15,7 +15,7 @@ public sealed class AdminDirectoryService
     {
         var directoryData = await _directoryDataService.LoadDirectoryDataAsync(cancellationToken);
         var caoEmployees = await _directoryDataService.LoadCaoEmployeesAsync(
-            directoryData.CurrentCaoAssignmentsByCluster.Values.Select(assignment => assignment.IamId),
+            directoryData.CurrentCaoAssignmentsByCluster.Values.SelectMany(assignments => assignments).Select(assignment => assignment.IamId),
             cancellationToken);
         return BuildDepartmentsResponse(directoryData, caoEmployees);
     }
@@ -106,18 +106,21 @@ public sealed class AdminDirectoryService
                 directoryData.CurrentChairAssignmentsByDepartment.TryGetValue(
                     department.DepartmentCode.Trim(),
                     out var chairAssignment);
-                var chairUserId = chairAssignment?.IamId.Trim();
-                string? chairName = null;
-                if (chairUserId != null)
+                var chairs = (chairAssignment ?? []).Select(assignment =>
                 {
-                    directoryData.ChairNamesByIamId?.TryGetValue(chairUserId, out chairName);
-                    chairName = NullIfWhiteSpace(chairName) ?? chairUserId;
-                }
+                    var iamId = assignment.IamId.Trim();
+                    string? name = null;
+                    directoryData.ChairNamesByIamId?.TryGetValue(iamId, out name);
+                    return new RoleHolderResponse(iamId, NullIfWhiteSpace(name) ?? iamId);
+                }).ToList();
+                var chairUserId = chairs.FirstOrDefault()?.IamId;
+                var chairName = chairs.Count == 0 ? null : string.Join(", ", chairs.Select(chair => chair.Name));
 
                 return new AdminDepartmentResponse(
                     ApprovalMode: department.WorkflowMode == WorkflowMode.ApprovalRequired ? "approval" : "auto",
                     ChairUserId: chairUserId,
                     ChairName: chairName,
+                    Chairs: chairs,
                     ClusterId: department.ClusterId?.ToString(),
                     Code: department.DepartmentCode,
                     Id: department.DepartmentCode,
@@ -141,10 +144,12 @@ public sealed class AdminDirectoryService
             .Select(cluster =>
             {
                 directoryData.CurrentCaoAssignmentsByCluster.TryGetValue(cluster.Id, out var caoAssignment);
-                var caoUserId = caoAssignment?.IamId.Trim();
+                var caoUserIds = (caoAssignment ?? []).Select(assignment => assignment.IamId.Trim()).ToList();
+                var caoUserId = caoUserIds.FirstOrDefault();
 
                 return new AdminClusterResponse(
                     CaoUserId: caoUserId,
+                    CaoUserIds: caoUserIds,
                     Id: cluster.Id.ToString(),
                     Name: cluster.ClusterName);
             })
@@ -153,10 +158,10 @@ public sealed class AdminDirectoryService
 
     private static RoleAssignments BuildRoleAssignments(AdminDirectoryData directoryData)
     {
-        var chairIamIds = directoryData.CurrentChairAssignmentsByDepartment.Values
+        var chairIamIds = directoryData.CurrentChairAssignmentsByDepartment.Values.SelectMany(assignments => assignments)
             .Select(assignment => NormalizeKey(assignment.IamId))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var caoIamIds = directoryData.CurrentCaoAssignmentsByCluster.Values
+        var caoIamIds = directoryData.CurrentCaoAssignmentsByCluster.Values.SelectMany(assignments => assignments)
             .Select(assignment => NormalizeKey(assignment.IamId))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -314,7 +319,9 @@ public sealed record FacultyWithOverrideResponse(
     string Position,
     string Role);
 
-public sealed record AdminClusterResponse(string? CaoUserId, string Id, string Name);
+public sealed record AdminClusterResponse(string? CaoUserId, string Id, string Name, IReadOnlyList<string>? CaoUserIds = null);
+
+public sealed record RoleHolderResponse(string IamId, string Name);
 
 public sealed record AdminDepartmentResponse(
     string ApprovalMode,
@@ -324,7 +331,8 @@ public sealed record AdminDepartmentResponse(
     string Id,
     string Name,
     IReadOnlyList<DepartmentRoutingEmailResponse> RoutingEmails,
-    string? ChairName = null);
+    string? ChairName = null,
+    IReadOnlyList<RoleHolderResponse>? Chairs = null);
 
 public sealed record DepartmentRoutingEmailResponse(string Address, string Id, string Kind);
 

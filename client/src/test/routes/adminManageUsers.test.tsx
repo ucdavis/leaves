@@ -334,7 +334,7 @@ function mockRoleWorkspace(roles: string[], assignments: unknown[] = []) {
 }
 
 test.each(['Admin', 'CAO'])(
-  '%s uses the shared form to replace a chair from another department',
+  '%s adds another chair from another department without replacing the current chair',
   async (role) => {
     mockRoleWorkspace([role], [chairAssignment]);
     let saved: unknown;
@@ -379,14 +379,14 @@ test.each(['Admin', 'CAO'])(
       await screen.findByRole('option', { name: /Faculty Candidate/ })
     );
     expect(requestedRole).toBe('chair');
-    fireEvent.click(screen.getByRole('button', { name: 'Replace assignment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign role' }));
     expect(
-      screen.getByText('Previous Chair', { selector: 'strong' })
-    ).toBeInTheDocument();
+      screen.queryByText('Previous Chair', { selector: 'strong' })
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText('Faculty Candidate', { selector: 'strong' })
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Replace role' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add role' }));
     await waitFor(() =>
       expect(saved).toEqual({ departmentCode: 'DEPT', iamId: 'faculty01' })
     );

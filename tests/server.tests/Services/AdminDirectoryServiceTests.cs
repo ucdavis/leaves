@@ -172,14 +172,14 @@ public class AdminDirectoryServiceTests
     private static AdminDirectoryData CreateData() => new(
         AppUsers: [new AppUser { IamId = "inactive", IsActive = false }],
         Clusters: [new Cluster { Id = 1, ClusterName = "Faculty cluster" }, new Cluster { Id = 2, ClusterName = "Staff cluster" }],
-        CurrentCaoAssignmentsByCluster: new Dictionary<int, ClusterCaoAssignment>
+        CurrentCaoAssignmentsByCluster: new Dictionary<int, IReadOnlyList<ClusterCaoAssignment>>
         {
-            [1] = new() { IamId = "cao", ClusterId = 1 },
-            [2] = new() { IamId = "staffcao", ClusterId = 2 },
+            [1] = [new ClusterCaoAssignment { IamId = "cao", ClusterId = 1 }],
+            [2] = [new ClusterCaoAssignment { IamId = "staffcao", ClusterId = 2 }],
         },
-        CurrentChairAssignmentsByDepartment: new Dictionary<string, DepartmentChairAssignment>
+        CurrentChairAssignmentsByDepartment: new Dictionary<string, IReadOnlyList<DepartmentChairAssignment>>
         {
-            ["DEPT"] = new() { IamId = "staffchair", DepartmentCode = "DEPT" },
+            ["DEPT"] = [new DepartmentChairAssignment { IamId = "staffchair", DepartmentCode = "DEPT" }],
         },
         CurrentFaculty: new[] { "faculty", "admin", "cao" }.Select(iam => new CurrentFacultyWithAccrual
         {

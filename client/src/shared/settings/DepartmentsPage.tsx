@@ -225,10 +225,15 @@ export function DepartmentsPage({
                 <div className="text-lg font-semibold">{cluster.name}</div>
                 <p className="mt-2 text-sm text-base-content/70">
                   CAO:{' '}
-                  {caoUsers.find((user) => user.id === cluster.caoUserId)
-                    ?.name ??
-                    cluster.caoUserId ??
-                    'Not assigned'}
+                  {(
+                    cluster.caoUserIds ??
+                    (cluster.caoUserId ? [cluster.caoUserId] : [])
+                  )
+                    .map(
+                      (id) =>
+                        caoUsers.find((user) => user.id === id)?.name ?? id
+                    )
+                    .join(', ') || 'Not assigned'}
                 </p>
               </div>
 

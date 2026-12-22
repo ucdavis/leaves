@@ -131,16 +131,12 @@ export async function updateAdminCluster({
 }: {
   clusterId: string;
   signal?: AbortSignal;
-  updates: Partial<Pick<AdminCluster, 'caoUserId' | 'name'>>;
+  updates: Partial<Pick<AdminCluster, 'name'>>;
 }) {
-  const caoUserIdWasProvided = Object.hasOwn(updates, 'caoUserId');
-
   await fetchJson<void>(
     `/api/admin/departments/clusters/${encodeURIComponent(clusterId)}`,
     {
       body: JSON.stringify({
-        caoUserId: updates.caoUserId,
-        caoUserIdSet: caoUserIdWasProvided,
         name: updates.name,
       }),
       method: 'PATCH',

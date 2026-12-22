@@ -159,13 +159,9 @@ public sealed class RolesController : ApiControllerBase
                 assignment.EffectiveStartDate <= validationResult.StartDate!.Value &&
                 (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > validationResult.StartDate.Value))
             .ToListAsync(cancellationToken);
-        if (currentAssignments.Count == 1 && string.Equals(currentAssignments[0].IamId.Trim(), validationResult.IamId, StringComparison.OrdinalIgnoreCase))
+        if (currentAssignments.Any(assignment => string.Equals(assignment.IamId.Trim(), validationResult.IamId, StringComparison.OrdinalIgnoreCase)))
         {
             return NoContent();
-        }
-        foreach (var assignment in currentAssignments)
-        {
-            AdminRolesService.CloseClusterCaoAssignment(assignment, validationResult.CreatedByAppUserId, DateTime.UtcNow, validationResult.StartDate!.Value);
         }
 
         _db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
@@ -231,13 +227,9 @@ public sealed class RolesController : ApiControllerBase
                 assignment.EffectiveStartDate <= validationResult.StartDate!.Value &&
                 (!assignment.EffectiveEndDateExclusive.HasValue || assignment.EffectiveEndDateExclusive.Value > validationResult.StartDate.Value))
             .ToListAsync(cancellationToken);
-        if (currentAssignments.Count == 1 && string.Equals(currentAssignments[0].IamId.Trim(), validationResult.IamId, StringComparison.OrdinalIgnoreCase))
+        if (currentAssignments.Any(assignment => string.Equals(assignment.IamId.Trim(), validationResult.IamId, StringComparison.OrdinalIgnoreCase)))
         {
             return NoContent();
-        }
-        foreach (var assignment in currentAssignments)
-        {
-            AdminRolesService.CloseDepartmentChairAssignment(assignment, validationResult.CreatedByAppUserId, DateTime.UtcNow, validationResult.StartDate!.Value);
         }
 
         _db.DepartmentChairAssignments.Add(new DepartmentChairAssignment

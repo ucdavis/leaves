@@ -76,7 +76,7 @@ public class ManageRolesTests
     }
 
     [Fact]
-    public async Task Cao_can_replace_and_remove_a_chair_and_history_records_the_actor()
+    public async Task Cao_can_add_multiple_chairs_and_remove_only_one_with_an_audit_history()
     {
         using var db = CreateDatabase();
         var old = Chair("D1", "first");
@@ -85,34 +85,65 @@ public class ManageRolesTests
         var controller = CreateController(db, "CAO");
 
         (await controller.AddChairAsync(new("D1", "second"), default)).Should().BeOfType<NoContentResult>();
-        old.ClosedUtc.Should().NotBeNull();
-        old.ClosedByAppUserId.Should().Be(1);
-        old.EffectiveEndDateExclusive.Should().Be(DateOnly.FromDateTime(DateTime.UtcNow));
-        var current = db.DepartmentChairAssignments.Single(item => item.ClosedUtc == null);
+        old.ClosedUtc.Should().BeNull();
+        old.ClosedByAppUserId.Should().BeNull();
+        old.EffectiveEndDateExclusive.Should().BeNull();
+        var current = db.DepartmentChairAssignments.Single(item => item.IamId == "second" && item.ClosedUtc == null);
         current.IamId.Should().Be("second");
         current.CreatedByAppUserId.Should().Be(1);
         (await controller.AddChairAsync(new("D1", "second"), default)).Should().BeOfType<NoContentResult>();
         db.DepartmentChairAssignments.Should().HaveCount(2);
         (await controller.RemoveChairAsync(current.Id, default)).Should().BeOfType<NoContentResult>();
         current.ClosedByAppUserId.Should().Be(1);
+        old.ClosedUtc.Should().BeNull();
         var closedUtc = current.ClosedUtc;
         (await controller.RemoveChairAsync(current.Id, default)).Should().BeOfType<NoContentResult>();
         current.ClosedUtc.Should().Be(closedUtc);
     }
 
     [Fact]
-    public async Task Admin_can_replace_a_cluster_Cao_without_erasing_history()
+    public async Task Admin_can_add_multiple_Caos_without_replacing_existing_assignments()
     {
         using var db = CreateDatabase();
         var old = db.ClusterCaoAssignments.Single();
         var controller = CreateController(db, "Admin");
 
         (await controller.AddCaoAsync(new(1, "first"), default)).Should().BeOfType<NoContentResult>();
-        old.ClosedUtc.Should().NotBeNull();
-        old.ClosedByAppUserId.Should().Be(1);
+        old.ClosedUtc.Should().BeNull();
+        old.ClosedByAppUserId.Should().BeNull();
+        db.ClusterCaoAssignments.Should().HaveCount(2);
         db.ClusterCaoAssignments.Should().ContainSingle(item => item.IamId == "first" && item.ClosedUtc == null);
         (await controller.AddCaoAsync(new(1, "first"), default)).Should().BeOfType<NoContentResult>();
         db.ClusterCaoAssignments.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task All_chairs_and_Caos_are_retained_in_directory_displays_and_role_membership()
+    {
+        using var db = CreateDatabase();
+        var controller = CreateController(db, "Admin");
+        foreach (var iamId in new[] { "first", "second", "third" })
+        {
+            (await controller.AddChairAsync(new("D1", iamId), default)).Should().BeOfType<NoContentResult>();
+            (await controller.AddCaoAsync(new(1, iamId), default)).Should().BeOfType<NoContentResult>();
+        }
+        (await controller.AddChairAsync(new("D1", "first"), default)).Should().BeOfType<NoContentResult>();
+        (await controller.AddCaoAsync(new(1, "first"), default)).Should().BeOfType<NoContentResult>();
+        db.DepartmentChairAssignments.Should().HaveCount(3).And.OnlyContain(item => item.ClosedUtc == null);
+        db.ClusterCaoAssignments.Should().HaveCount(4).And.OnlyContain(item => item.ClosedUtc == null);
+        var dataService = new AdminDirectoryDataService(db);
+        var directory = await new AdminDirectoryService(dataService).GetDepartmentsAsync(default);
+        directory.Departments.Single(item => item.Id == "D1").Chairs!.Select(item => item.IamId)
+            .Should().BeEquivalentTo("first", "second", "third");
+        directory.Departments.Single(item => item.Id == "D1").ChairName.Should().Contain("Faculty first").And.Contain("Faculty second").And.Contain("Faculty third");
+        directory.Clusters.Single(item => item.Id == "1").CaoUserIds.Should().BeEquivalentTo("actor", "first", "second", "third");
+        directory.CaoUsers.Select(item => item.Id).Should().BeEquivalentTo("actor", "first", "second", "third");
+        var membership = await dataService.LoadCurrentRoleAssignmentIdsAsync(default);
+        membership.ChairIamIds.Should().BeEquivalentTo("first", "second", "third");
+        membership.CaoIamIds.Should().BeEquivalentTo("actor", "first", "second", "third");
+        var removed = db.ClusterCaoAssignments.Single(item => item.IamId == "first");
+        (await controller.RemoveCaoAsync(removed.Id, default)).Should().BeOfType<NoContentResult>();
+        db.ClusterCaoAssignments.Count(item => item.ClosedUtc == null).Should().Be(3);
     }
 
     [Fact]

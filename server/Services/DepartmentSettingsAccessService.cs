@@ -67,7 +67,7 @@ public sealed record DepartmentSettingsScope(bool IsAdmin, IReadOnlySet<int> Clu
         var departments = response.Departments.Where(department => ContainsCluster(department.ClusterId)).ToList();
         var departmentIds = departments.Select(department => department.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var clusters = response.Clusters.Where(cluster => ContainsCluster(cluster.Id)).ToList();
-        var caoIds = clusters.Select(cluster => cluster.CaoUserId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var caoIds = clusters.SelectMany(cluster => cluster.CaoUserIds ?? (cluster.CaoUserId == null ? [] : new[] { cluster.CaoUserId })).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return response with
         {
             Clusters = clusters,

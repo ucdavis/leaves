@@ -15,19 +15,16 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
     private const int ClusterNameMaxLength = 100;
     private const int DepartmentCodeMaxLength = 10;
     private const string InactiveDepartmentCodeConflictCode = "inactive_department_code";
-    private readonly AdminDirectoryDataService _adminDirectoryDataService;
     private readonly AdminDirectoryService _adminDirectoryService;
     private readonly DepartmentNotificationOptions _departmentNotificationOptions;
 
     public AdminDepartmentsController(
         AppDbContext db,
-        AdminDirectoryDataService adminDirectoryDataService,
         AdminDirectoryService adminDirectoryService,
         IOptions<DepartmentNotificationOptions> departmentNotificationOptions,
         IUserService userService)
         : base(db, userService)
     {
-        _adminDirectoryDataService = adminDirectoryDataService;
         _adminDirectoryService = adminDirectoryService;
         _departmentNotificationOptions = departmentNotificationOptions.Value;
     }
@@ -107,18 +104,6 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
             cluster.ClusterName = name;
         }
 
-        if (request.CaoUserIdSet)
-        {
-            var caoUpdateResult = await UpdateClusterCaoAssignmentAsync(
-                cluster.Id,
-                request.CaoUserId,
-                cancellationToken);
-            if (caoUpdateResult != null)
-            {
-                return caoUpdateResult;
-            }
-        }
-
         cluster.UpdatedUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
@@ -136,7 +121,7 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
             return NotFound();
         }
 
-        var caoUpdateResult = await UpdateClusterCaoAssignmentAsync(cluster.Id, null, cancellationToken);
+        var caoUpdateResult = await CloseClusterCaoAssignmentsAsync(cluster.Id, cancellationToken);
         if (caoUpdateResult != null)
         {
             return caoUpdateResult;
@@ -296,9 +281,8 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
         return NoContent();
     }
 
-    private async Task<IActionResult?> UpdateClusterCaoAssignmentAsync(
+    private async Task<IActionResult?> CloseClusterCaoAssignmentsAsync(
         int clusterId,
-        string? caoUserId,
         CancellationToken cancellationToken)
     {
         var adminUserId = await GetAuthenticatedAppUserId(cancellationToken);
@@ -307,7 +291,6 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
             return ValidationProblem("The authenticated admin must have an AppUser row before cluster CAOs can be updated.");
         }
 
-        var normalizedCaoUserId = caoUserId?.Trim();
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(now);
         var currentAssignments = await _db.ClusterCaoAssignments
@@ -319,56 +302,15 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
             .ThenByDescending(item => item.Id)
             .ToListAsync(cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(normalizedCaoUserId))
+        foreach (var assignment in currentAssignments)
         {
-            foreach (var currentAssignment in currentAssignments)
-            {
-                AdminRolesService.CloseClusterCaoAssignment(currentAssignment, adminUserId.Value, now, today);
-            }
-
-            return null;
+            AdminRolesService.CloseClusterCaoAssignment(assignment, adminUserId.Value, now, today);
         }
-
-        var userExists = await _adminDirectoryDataService.DirectoryUserExistsAsync(
-            normalizedCaoUserId,
-            cancellationToken);
-        if (!userExists)
-        {
-            return ValidationProblem("Selected CAO must be a valid directory user.");
-        }
-
-        var matchingAssignment = currentAssignments.FirstOrDefault(currentAssignment =>
-            string.Equals(currentAssignment.IamId, normalizedCaoUserId, StringComparison.OrdinalIgnoreCase));
-        if (matchingAssignment != null)
-        {
-            foreach (var currentAssignment in currentAssignments.Where(currentAssignment =>
-                         currentAssignment.Id != matchingAssignment.Id))
-            {
-                AdminRolesService.CloseClusterCaoAssignment(currentAssignment, adminUserId.Value, now, today);
-            }
-
-            return null;
-        }
-
-        foreach (var currentAssignment in currentAssignments)
-        {
-            AdminRolesService.CloseClusterCaoAssignment(currentAssignment, adminUserId.Value, now, today);
-        }
-
-        _db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
-        {
-            ClusterId = clusterId,
-            CreatedByAppUserId = adminUserId.Value,
-            CreatedUtc = now,
-            EffectiveStartDate = today,
-            IamId = normalizedCaoUserId,
-        });
-
         return null;
     }
 
     public sealed record CreateClusterRequest(string? Name);
-    public sealed record UpdateClusterRequest(string? Name, string? CaoUserId, bool CaoUserIdSet);
+    public sealed record UpdateClusterRequest(string? Name);
     public sealed record CreateDepartmentRequest(string? ApprovalMode, int? ClusterId, string? Code, string? Name);
     public sealed record InactiveDepartmentCodeConflictResponse(string Code, string Message);
 }
