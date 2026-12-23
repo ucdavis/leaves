@@ -16,6 +16,54 @@ namespace Server.Tests.Controllers;
 public class AdminDepartmentsControllerWorkflowTests
 {
     [Fact]
+    public async Task DeleteCluster_unassigns_departments_without_deactivating_them_or_their_settings()
+    {
+        await using var db = TestDbContextFactory.CreateInMemory();
+        var admin = CreateAdmin();
+        db.AppUsers.Add(admin);
+        db.Clusters.Add(new Cluster { Id = 1, ClusterName = "Cluster" });
+        db.Departments.AddRange(
+            new Department { DepartmentCode = "ACTIVE", DepartmentName = "Active", ClusterId = 1 },
+            new Department { DepartmentCode = "INACTIVE", DepartmentName = "Inactive", ClusterId = 1, IsActive = false });
+        await db.SaveChangesAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
+        {
+            DepartmentCode = "ACTIVE", IamId = admin.IamId, EffectiveStartDate = today, CreatedByAppUserId = admin.Id,
+        });
+        db.DepartmentEmailRoutings.Add(new DepartmentEmailRouting
+        {
+            DepartmentCode = "ACTIVE", ToEmail = "routing@example.test", UpdatedByAppUserId = admin.Id,
+        });
+        db.EmployeeReportingDepartmentOverrides.Add(new EmployeeReportingDepartmentOverride
+        {
+            DepartmentCode = "ACTIVE", IamId = "faculty", EffectiveStartDate = today, CreatedByAppUserId = admin.Id,
+        });
+        db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
+        {
+            ClusterId = 1, IamId = admin.IamId, EffectiveStartDate = today, CreatedByAppUserId = admin.Id,
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        (await CreateController(db, admin).DeleteCluster(1, default)).Should().BeOfType<NoContentResult>();
+        db.ChangeTracker.Clear();
+
+        db.Clusters.Should().BeEmpty();
+        db.Clusters.IgnoreQueryFilters().Single().IsActive.Should().BeFalse();
+        var departments = await db.Departments.IgnoreQueryFilters().ToListAsync();
+        departments.Should().OnlyContain(department => department.ClusterId == null);
+        departments.Single(department => department.DepartmentCode == "ACTIVE").IsActive.Should().BeTrue();
+        departments.Single(department => department.DepartmentCode == "INACTIVE").IsActive.Should().BeFalse();
+        db.DepartmentChairAssignments.Should().ContainSingle(assignment => assignment.ClosedUtc == null);
+        db.DepartmentEmailRoutings.Should().ContainSingle(routing => routing.IsActive);
+        db.EmployeeReportingDepartmentOverrides.Should().ContainSingle();
+        db.ClusterCaoAssignments.IgnoreQueryFilters().Should().ContainSingle(assignment => assignment.ClosedUtc != null);
+        var response = await new AdminDirectoryService(new AdminDirectoryDataService(db)).GetDepartmentsAsync(default);
+        response.Departments.Should().ContainSingle(department => department.Id == "ACTIVE" && department.ClusterId == null);
+    }
+
+    [Fact]
     public async Task CreateDepartment_adds_the_default_request_notification_email()
     {
         await using var db = TestDbContextFactory.CreateInMemory();
@@ -131,9 +179,7 @@ public class AdminDepartmentsControllerWorkflowTests
                 ClusterId: null,
                 ClusterIdSet: false,
                 ApprovalMode: null,
-                ApprovePendingRequests: false,
-                ChairUserId: null,
-                ChairUserIdSet: false),
+                ApprovePendingRequests: false),
             CancellationToken.None);
 
         result.Should().BeOfType<ConflictObjectResult>()
@@ -243,9 +289,7 @@ public class AdminDepartmentsControllerWorkflowTests
         var result = await controller.UpdateCluster(
             targetCluster.Id,
             new AdminDepartmentsController.UpdateClusterRequest(
-                Name: "Existing cluster",
-                CaoUserId: null,
-                CaoUserIdSet: false),
+                Name: "Existing cluster"),
             CancellationToken.None);
 
         result.Should().BeOfType<ConflictObjectResult>()
@@ -307,6 +351,7 @@ public class AdminDepartmentsControllerWorkflowTests
 
         if (role == "CAO")
         {
+            db.Set<Person>().Add(new Person { IamId = admin.IamId, IsEmployee = true });
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             db.Clusters.Add(new Cluster { Id = 1, ClusterName = "Cluster" });
             department.ClusterId = 1;
@@ -326,9 +371,7 @@ public class AdminDepartmentsControllerWorkflowTests
                 ClusterId: null,
                 ClusterIdSet: false,
                 ApprovalMode: "auto",
-                ApprovePendingRequests: false,
-                ChairUserId: null,
-                ChairUserIdSet: false),
+                ApprovePendingRequests: false),
             CancellationToken.None);
 
         unconfirmedResult.Should().BeOfType<ConflictObjectResult>();
@@ -341,9 +384,7 @@ public class AdminDepartmentsControllerWorkflowTests
                 ClusterId: null,
                 ClusterIdSet: false,
                 ApprovalMode: "auto",
-                ApprovePendingRequests: true,
-                ChairUserId: null,
-                ChairUserIdSet: false),
+                ApprovePendingRequests: true),
             CancellationToken.None);
 
         result.Should().BeOfType<NoContentResult>();
@@ -363,6 +404,46 @@ public class AdminDepartmentsControllerWorkflowTests
             message.NotificationType == LeaveRequestNotificationTypes.Approved);
     }
 
+    [Fact]
+    public async Task Deactivating_a_department_closes_chair_access_and_preserves_its_history()
+    {
+        using var db = TestDbContextFactory.CreateInMemory();
+        var admin = CreateAdmin();
+        db.AppUsers.Add(admin);
+        db.Departments.Add(new Department { DepartmentCode = "DEPT", DepartmentName = "Department" });
+        var assignment = new DepartmentChairAssignment
+        {
+            DepartmentCode = "DEPT", IamId = "chair", EffectiveStartDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1),
+        };
+        db.DepartmentChairAssignments.Add(assignment);
+        await db.SaveChangesAsync();
+
+        (await CreateController(db, admin).DeleteDepartment("DEPT", default)).Should().BeOfType<NoContentResult>();
+
+        assignment.ClosedUtc.Should().NotBeNull();
+        assignment.ClosedByAppUserId.Should().Be(admin.Id);
+        assignment.EffectiveEndDateExclusive.Should().Be(DateOnly.FromDateTime(DateTime.UtcNow));
+        db.DepartmentChairAssignments.IgnoreQueryFilters().Should().ContainSingle();
+        db.Departments.IgnoreQueryFilters().Single().IsActive.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Department_settings_no_longer_accept_chair_assignments()
+    {
+        using var db = TestDbContextFactory.CreateInMemory();
+        var admin = CreateAdmin();
+        db.AppUsers.Add(admin);
+        db.Departments.Add(new Department { DepartmentCode = "DEPT", DepartmentName = "Department" });
+        await db.SaveChangesAsync();
+        var request = System.Text.Json.JsonSerializer.Deserialize<DepartmentSettingsController.UpdateDepartmentRequest>(
+            "{\"chairUserId\":\"chair\",\"chairUserIdSet\":true}",
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+        (await CreateSettingsController(db, admin).UpdateDepartment("DEPT", request!, default)).Should().BeOfType<NoContentResult>();
+
+        db.DepartmentChairAssignments.Should().BeEmpty();
+    }
+
     private static AdminDepartmentsController CreateController(
         AppDbContext db,
         AppUser admin,
@@ -371,7 +452,6 @@ public class AdminDepartmentsControllerWorkflowTests
     {
         return new AdminDepartmentsController(
             db,
-            new AdminDirectoryDataService(db),
             new AdminDirectoryService(new AdminDirectoryDataService(db)),
             Options.Create(new DepartmentNotificationOptions
             {
@@ -397,7 +477,6 @@ public class AdminDepartmentsControllerWorkflowTests
         AppUser admin,
         string role = "Admin") => new(
             db,
-            new AdminDirectoryDataService(db),
             new AdminDirectoryService(new AdminDirectoryDataService(db)),
             new LeaveRequestNotificationQueue(db, NullLogger<LeaveRequestNotificationQueue>.Instance),
             new EmailDeliveryWakeSignal(),

@@ -1,8 +1,4 @@
-import {
-  Cog6ToothIcon,
-  PencilSquareIcon,
-  UserGroupIcon,
-} from '@heroicons/react/24/outline';
+import { Cog6ToothIcon, UserGroupIcon } from '@heroicons/react/24/outline';
 import type { AdminDepartment } from '@/shared/admin/adminData.ts';
 
 export function DepartmentRow({
@@ -44,18 +40,9 @@ export function DepartmentRow({
                 : 'No notification email configured'}
             </span>
             <span>·</span>
-            <span>{chairName ? `Chair: ${chairName}` : 'Add chair'}</span>
-            <button
-              aria-label={`Edit ${department.name} chair`}
-              className="inline-flex h-11 w-11 items-center justify-center text-primary hover:text-primary/85"
-              onClick={onOpenRoster}
-              type="button"
-            >
-              <PencilSquareIcon
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0"
-              />
-            </button>
+            <span>
+              {chairName ? `Chair: ${chairName}` : 'Chair: Not assigned'}
+            </span>
           </div>
         </div>
 

@@ -29,7 +29,8 @@ public sealed class DepartmentSettingsAccessService(AppDbContext db)
         var clusterIds = await (
             from assignment in db.ClusterCaoAssignments.AsNoTracking()
             join user in db.AppUsers.AsNoTracking() on assignment.IamId equals user.IamId
-            where user.EntraObjectId == objectId && assignment.ClosedUtc == null &&
+            join person in db.People on assignment.IamId equals person.IamId
+            where user.EntraObjectId == objectId && person.IsEmployee == true && assignment.ClosedUtc == null &&
                   assignment.EffectiveStartDate <= today &&
                   (!assignment.EffectiveEndDateExclusive.HasValue || today < assignment.EffectiveEndDateExclusive.Value)
             select assignment.ClusterId)
@@ -66,7 +67,7 @@ public sealed record DepartmentSettingsScope(bool IsAdmin, IReadOnlySet<int> Clu
         var departments = response.Departments.Where(department => ContainsCluster(department.ClusterId)).ToList();
         var departmentIds = departments.Select(department => department.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var clusters = response.Clusters.Where(cluster => ContainsCluster(cluster.Id)).ToList();
-        var caoIds = clusters.Select(cluster => cluster.CaoUserId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var caoIds = clusters.SelectMany(cluster => cluster.CaoUserIds ?? (cluster.CaoUserId == null ? [] : new[] { cluster.CaoUserId })).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return response with
         {
             Clusters = clusters,

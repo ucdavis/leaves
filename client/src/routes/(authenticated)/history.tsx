@@ -1,3 +1,4 @@
+import { MultiSelectFilter } from '@/shared/MultiSelectFilter.tsx';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { HttpError } from '@/lib/api.ts';
@@ -117,22 +118,25 @@ function HistoryContent({
         <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-lg font-bold text-primary">Request History</h1>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <label className="sr-only" htmlFor="request-history-type-filter">
-              Filter requests by leave type
-            </label>
-            <select
-              className="select select-bordered w-full sm:w-52"
-              id="request-history-type-filter"
-              onChange={(event) => onSelectedTypeChange(event.target.value)}
-              value={selectedType}
-            >
-              <option value="">All Types</option>
-              {typeOptions.map((option) => (
-                <option key={option.value} value={option.label}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            <div className="w-full sm:w-52">
+              <MultiSelectFilter
+                allowClear={false}
+                allowFlip={false}
+                appearance="select"
+                label="Filter requests by leave type"
+                multiple={false}
+                onChange={([value]) => onSelectedTypeChange(value)}
+                options={[
+                  { label: 'All Types', value: '' },
+                  ...typeOptions.map((option) => ({
+                    label: option.label,
+                    value: option.label,
+                  })),
+                ]}
+                searchable={false}
+                selected={[selectedType]}
+              />
+            </div>
             <button
               className={reportLeaveButtonClass}
               onClick={() => onReportModalOpen(true)}

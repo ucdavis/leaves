@@ -27,7 +27,15 @@ public sealed class AdminRolesService
         string? query,
         CancellationToken cancellationToken)
     {
-        var ids = await _directoryDataService.SearchEmployeeIdsAsync(query, forCao: false, cancellationToken);
+        return await SearchRoleCandidatesAsync(query, forChair: false, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AdminRoleUserOption>> SearchRoleCandidatesAsync(
+        string? query,
+        bool forChair,
+        CancellationToken cancellationToken)
+    {
+        var ids = await _directoryDataService.SearchRoleCandidateIdsAsync(query, forChair, cancellationToken);
         if (ids.Count == 0)
         {
             return [];
@@ -46,7 +54,6 @@ public sealed class AdminRolesService
         IReadOnlyList<ClusterCaoAssignment> caoAssignments,
         IReadOnlyList<DepartmentChairAssignment> chairAssignments,
         IReadOnlyList<DirectoryEmployee> employees,
-        IReadOnlyList<CurrentFacultyWithAccrual> currentFaculty,
         IReadOnlyList<Cluster> clusters,
         IReadOnlyList<Department> departments)
     {
@@ -54,10 +61,10 @@ public sealed class AdminRolesService
             .Where(employee => !string.IsNullOrWhiteSpace(employee.IamId))
             .Select(employee => employee.IamId.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var currentFacultyByIamId = currentFaculty
-            .Where(employee => !string.IsNullOrWhiteSpace(employee.IamId))
-            .GroupBy(employee => employee.IamId.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var facultyIamIds = employees
+            .Where(employee => employee.IsFaculty == true)
+            .Select(employee => employee.IamId.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var activeClusterIds = clusters
             .Where(cluster => cluster.IsActive)
             .Select(cluster => cluster.Id)
@@ -79,12 +86,8 @@ public sealed class AdminRolesService
 
         var inactiveChairAssignments = chairAssignments
             .Where(assignment =>
-                !currentFacultyByIamId.TryGetValue(assignment.IamId.Trim(), out var faculty) ||
-                !activeDepartmentCodes.Contains(assignment.DepartmentCode.Trim()) ||
-                !string.Equals(
-                    faculty.ResolvedReportingDepartmentCode?.Trim(),
-                    assignment.DepartmentCode.Trim(),
-                    StringComparison.OrdinalIgnoreCase))
+                !facultyIamIds.Contains(assignment.IamId.Trim()) ||
+                !activeDepartmentCodes.Contains(assignment.DepartmentCode.Trim()))
             .ToList();
 
         return new InactiveRoleAssignmentChanges(
@@ -136,10 +139,6 @@ public sealed class AdminRolesService
             .Where(employee => !string.IsNullOrWhiteSpace(employee.IamId))
             .GroupBy(employee => employee.IamId.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
-        var currentFacultyByIamId = roleOptionsData.CurrentFaculty
-            .Where(employee => !string.IsNullOrWhiteSpace(employee.IamId))
-            .GroupBy(employee => employee.IamId.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
         var departments = roleOptionsData.Departments;
         var departmentsByCode = departments.ToDictionary(department => department.DepartmentCode, StringComparer.OrdinalIgnoreCase);
         var clusters = roleOptionsData.Clusters;
@@ -175,21 +174,18 @@ public sealed class AdminRolesService
                     targetId: assignment.ClusterId.ToString(),
                     targetName: cluster?.ClusterName ?? $"Cluster {assignment.ClusterId}",
                     type: "cao",
-                    employeesByIamId: employeesByIamId);
+                    employeesByIamId: employeesByIamId,
+                    closed: assignment.ClosedUtc != null);
             }))
             .Concat(roleAssignmentsData.ChairAssignments.Select(assignment =>
             {
                 var chairDepartmentCode = assignment.DepartmentCode.Trim();
                 departmentsByCode.TryGetValue(chairDepartmentCode, out var department);
-                currentFacultyByIamId.TryGetValue(assignment.IamId.Trim(), out var faculty);
+                employeesByIamId.TryGetValue(assignment.IamId.Trim(), out var employee);
                 return CreateAssignmentResponse(
                     active: IsRoleAssignmentActive(
-                        isEligible: faculty != null,
-                        targetIsActive: (department?.IsActive ?? false) &&
-                            string.Equals(
-                                faculty?.ResolvedReportingDepartmentCode?.Trim(),
-                                chairDepartmentCode,
-                                StringComparison.OrdinalIgnoreCase),
+                        isEligible: employee?.IsFaculty == true,
+                        targetIsActive: department?.IsActive ?? false,
                         startDate: assignment.EffectiveStartDate,
                         endDate: assignment.EffectiveEndDateExclusive,
                         today: today,
@@ -201,7 +197,8 @@ public sealed class AdminRolesService
                     targetId: chairDepartmentCode,
                     targetName: department?.DepartmentName ?? chairDepartmentCode,
                     type: "chair",
-                    employeesByIamId: employeesByIamId);
+                    employeesByIamId: employeesByIamId,
+                    closed: assignment.ClosedUtc != null);
             }))
             .OrderByDescending(assignment => assignment.Active)
             .ThenBy(assignment => assignment.Type)
@@ -255,13 +252,15 @@ public sealed class AdminRolesService
         string? targetId,
         string? targetName,
         string type,
-        IReadOnlyDictionary<string, DirectoryEmployee> employeesByIamId)
+        IReadOnlyDictionary<string, DirectoryEmployee> employeesByIamId,
+        bool closed = false)
     {
         var trimmedIamId = iamId.Trim();
         employeesByIamId.TryGetValue(trimmedIamId, out var employee);
 
         return new AdminRoleAssignmentResponse(
             Active: active,
+            Closed: closed,
             EffectiveEndDate: effectiveEndDate,
             EffectiveStartDate: effectiveStartDate,
             Email: NullIfWhiteSpace(employee?.Email) ?? string.Empty,
@@ -351,6 +350,7 @@ public sealed record AdminRolesResponse(
 
 public sealed record AdminRoleAssignmentResponse(
     bool Active,
+    bool Closed,
     string? EffectiveEndDate,
     string? EffectiveStartDate,
     string Email,

@@ -1,5 +1,4 @@
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -16,13 +15,8 @@ import {
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mswUtils.ts';
-import {
-  adminDepartmentsQueryOptions,
-  type AdminDepartmentsPageData,
-} from '@/queries/adminDepartments.ts';
 import { routeTree } from '@/routeTree.gen.ts';
 import type { AdminUser } from '@/shared/admin/adminData.ts';
-import { DepartmentsPage } from '@/shared/settings/DepartmentsPage.tsx';
 
 const facultyUser = (id: string, role: AdminUser['role']): AdminUser => ({
   active: true,
@@ -133,13 +127,15 @@ function renderDepartments(
   departments: Array<
     Omit<(typeof response.departments)[number], 'chairUserId'> & {
       chairName?: string;
+      chairs?: { iamId: string; name: string }[];
       chairUserId: string | null;
     }
   > = response.departments,
   roles: string[] = ['Admin'],
   initialPath = roles.includes('Admin')
     ? '/admin/departments'
-    : '/settings/departments'
+    : '/settings/departments',
+  facultyUsers: AdminUser[] = response.facultyUsers
 ) {
   server.use(
     http.get('/api/user/me', () =>
@@ -160,13 +156,14 @@ function renderDepartments(
       })
     ),
     http.get('/api/admin/faculty', () =>
-      HttpResponse.json({ departments, facultyUsers: response.facultyUsers })
+      HttpResponse.json({ departments, facultyUsers })
     ),
     http.get('/api/admin/departments', () =>
       HttpResponse.json({
         ...response,
         caoUsers: response.caoUsers.filter((user) => user.id === 'current'),
         departments,
+        facultyUsers,
       })
     ),
     http.get('/api/admin/departments/cao-candidates', () =>
@@ -202,14 +199,70 @@ test('department roster includes faculty admins and CAOs, and excludes directory
   expect(screen.getByText('3 active users')).toBeInTheDocument();
   expect(screen.getAllByRole('main')).toHaveLength(1);
   expect(
-    screen.getByRole('button', { name: 'Edit Test department chair' })
-  ).toBeInTheDocument();
+    screen.queryByRole('button', { name: 'Edit Test department chair' })
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Linked users' }));
   const roster = await screen.findByRole('table');
   for (const role of ['faculty', 'admin', 'cao']) {
     expect(within(roster).getByText(`Faculty ${role}`)).toBeInTheDocument();
   }
   expect(within(roster).queryByText(/Staff/)).not.toBeInTheDocument();
+});
+
+test('roster chair labels use department assignments, including CAO and admin chairs', async () => {
+  renderDepartments([
+    {
+      ...response.departments[0],
+      chairs: [
+        { iamId: 'faccao', name: 'Faculty cao' },
+        { iamId: 'facadmin', name: 'Faculty admin' },
+      ],
+      chairUserId: 'faccao',
+    },
+  ]);
+  await screen.findByRole('button', { name: 'Linked users' });
+  fireEvent.click(screen.getByRole('button', { name: 'Linked users' }));
+  const roster = await screen.findByRole('table');
+  for (const role of ['cao', 'admin']) {
+    const row = within(roster).getByText(`Faculty ${role}`).closest('tr')!;
+    expect(
+      within(row).getByRole('cell', { name: 'Chair' })
+    ).toBeInTheDocument();
+  }
+  const facultyRow = within(roster).getByText('Faculty faculty').closest('tr')!;
+  expect(
+    within(facultyRow).getByRole('cell', { name: 'Faculty' })
+  ).toBeInTheDocument();
+});
+
+test('a chair of another department is faculty on their reporting department roster', async () => {
+  renderDepartments(
+    [
+      response.departments[0],
+      {
+        ...response.departments[0],
+        chairs: [{ iamId: 'chair-elsewhere', name: 'Faculty chair' }],
+        chairUserId: 'chair-elsewhere',
+        code: 'OTHER',
+        id: 'OTHER',
+        name: 'Other department',
+      },
+    ],
+    ['Admin'],
+    '/admin/departments',
+    [facultyUser('chair-elsewhere', 'chair')]
+  );
+  await screen.findByText('Test department');
+  const buttons = screen.getAllByRole('button', { name: 'Linked users' });
+  fireEvent.click(buttons[0]);
+  const roster = await screen.findByRole('table');
+  const row = within(roster).getByText('Faculty chair').closest('tr')!;
+  expect(
+    within(row).getByRole('cell', { name: 'Faculty' })
+  ).toBeInTheDocument();
+  expect(
+    within(row).queryByRole('cell', { name: 'Chair' })
+  ).not.toBeInTheDocument();
 });
 
 test('assigned chair outside the accrual roster is displayed without joining the roster or picker', async () => {
@@ -272,137 +325,30 @@ test('inactive department code opens a support prompt when adding a department',
   close.mockRestore();
 });
 
-test.each([
-  ['Staff candidate', 'candidate'],
-  ['Staff with faculty appointment', 'split'],
-  ['Staff unknown', 'unknown'],
-])(
-  'CAO picker accepts %s and preserves selection through refetch and confirmation',
-  async (name, id) => {
-    let saved: unknown;
-    server.use(
-      http.patch('/api/admin/departments/clusters/1', async ({ request }) => {
-        saved = await request.json();
-        return new HttpResponse(null, { status: 204 });
-      })
-    );
-    renderDepartments();
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit CAO' }));
-    const search = screen.getByPlaceholderText('Search people');
-    fireEvent.change(search, { target: { value: 'Staff' } });
-    const candidate = await screen.findByRole('button', {
-      name: new RegExp(name),
-    });
-    for (const name of [
-      'Staff inactive',
-      'Staff admin',
-      'Staff chair',
-      'Staff current CAO',
-    ]) {
-      expect(
-        screen.queryByRole('button', { name: new RegExp(name) })
-      ).not.toBeInTheDocument();
-    }
-    fireEvent.click(candidate);
-    await act(async () => {
-      await queryClient.invalidateQueries({
-        queryKey: adminDepartmentsQueryOptions().queryKey,
-      });
-    });
-    expect(search).toHaveValue(name);
-    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+test.each(['Admin', 'CAO'])(
+  '%s sees role holders without assignment controls on Departments',
+  async (role) => {
+    renderDepartments(undefined, [role]);
     expect(
-      screen.getByText('Staff current CAO', { selector: 'strong' })
+      await screen.findByText('CAO: Staff current CAO')
     ).toBeInTheDocument();
-    expect(screen.getByText(name, { selector: 'strong' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Change CAO' }));
-    await waitFor(() =>
-      expect(saved).toEqual({ caoUserId: id, caoUserIdSet: true })
+    expect(
+      screen.queryByRole('button', { name: 'Edit CAO' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Edit Test department chair' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Manage Roles' })).toHaveAttribute(
+      'href',
+      role === 'Admin' ? '/admin/manage-users' : '/settings/manage-roles'
     );
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Linked users' }));
+    await screen.findByRole('table');
+    expect(
+      screen.queryByRole('button', { name: 'Set chair' })
+    ).not.toBeInTheDocument();
   }
 );
-
-test('CAO picker waits for two characters and clears a selection when the query changes', async () => {
-  renderDepartments();
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit CAO' }));
-  const search = screen.getByPlaceholderText('Search people');
-  await act(async () => {
-    fireEvent.change(search, { target: { value: 'S' } });
-  });
-  expect(screen.getByText('Type at least 2 characters.')).toBeInTheDocument();
-  expect(queryClient.isFetching({ queryKey: ['admin', 'caoCandidates'] })).toBe(
-    0
-  );
-  expect(
-    screen.queryByRole('button', { name: /Staff candidate/ })
-  ).not.toBeInTheDocument();
-  fireEvent.change(search, { target: { value: 'Staff' } });
-  fireEvent.click(
-    await screen.findByRole('button', { name: /Staff candidate/ })
-  );
-  expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
-  fireEvent.change(search, { target: { value: 'Someone else' } });
-  expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
-});
-
-test('CAO picker keeps results from the current query when an older request finishes late', async () => {
-  renderDepartments();
-  let releaseOld!: () => void;
-  let oldStarted!: () => void;
-  const oldResponse = new Promise<void>((resolve) => {
-    releaseOld = resolve;
-  });
-  const started = new Promise<void>((resolve) => {
-    oldStarted = resolve;
-  });
-  server.use(
-    http.get('/api/admin/departments/cao-candidates', async ({ request }) => {
-      const query = new URL(request.url).searchParams.get('query');
-      if (query === 'Old') {
-        oldStarted();
-        await oldResponse;
-        return HttpResponse.json([
-          {
-            active: true,
-            designation: 'faculty',
-            email: '',
-            id: 'old',
-            name: 'Old match',
-          },
-        ]);
-      }
-      return HttpResponse.json([
-        {
-          active: true,
-          designation: 'faculty',
-          email: '',
-          id: 'new',
-          name: 'New match',
-        },
-      ]);
-    })
-  );
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit CAO' }));
-  const search = screen.getByPlaceholderText('Search people');
-  fireEvent.change(search, { target: { value: 'Old' } });
-  await started;
-  fireEvent.change(search, { target: { value: 'New' } });
-  expect(
-    await screen.findByRole('button', { name: /New match/ })
-  ).toBeInTheDocument();
-  await act(async () => {
-    releaseOld();
-    await oldResponse;
-  });
-  expect(
-    screen.queryByRole('button', { name: /Old match/ })
-  ).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /New match/ })).toBeInTheDocument();
-});
 
 test('CAO sees settings and rosters with administrative controls hidden', async () => {
   renderDepartments(undefined, ['CAO']);
@@ -425,9 +371,10 @@ test('CAO sees settings and rosters with administrative controls hidden', async 
   expect(
     screen.queryByRole('link', { name: 'Status' })
   ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole('link', { name: 'Manage Admin' })
-  ).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Manage Roles' })).toHaveAttribute(
+    'href',
+    '/settings/manage-roles'
+  );
   expect(
     screen.queryByRole('button', { name: 'Edit CAO' })
   ).not.toBeInTheDocument();
@@ -472,9 +419,14 @@ test('CAO approval-mode save confirms pending requests and sends only permitted 
   );
   renderDepartments(undefined, ['CAO']);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Approval mode' }), {
-    target: { value: 'auto' },
+  fireEvent.click(screen.getByRole('combobox', { name: 'Approval mode' }));
+  const approvalOption = await screen.findByRole('option', {
+    name: 'Auto-approve',
   });
+  expect(
+    screen.getByRole('dialog', { name: 'Department settings' })
+  ).toContainElement(approvalOption);
+  fireEvent.click(approvalOption);
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   const confirmation = await screen.findByRole('dialog', {
     name: 'Approve pending requests?',
@@ -487,107 +439,11 @@ test('CAO approval-mode save confirms pending requests and sends only permitted 
     expect(saved).toEqual({
       approvalMode: 'auto',
       approvePendingRequests: true,
-      chairUserIdSet: false,
       clusterId: null,
       clusterIdSet: false,
     })
   );
 });
-
-test('CAO can assign a department chair through the existing confirmation', async () => {
-  let saved: unknown;
-  server.use(
-    http.patch('/api/admin/departments/DEPT', async ({ request }) => {
-      saved = await request.json();
-      return new HttpResponse(null, { status: 204 });
-    })
-  );
-  renderDepartments(undefined, ['CAO']);
-  fireEvent.click(await screen.findByRole('button', { name: 'Linked users' }));
-  fireEvent.click(
-    (await screen.findAllByRole('button', { name: 'Set chair' }))[0]
-  );
-  const confirmation = await screen.findByRole('dialog', {
-    name: 'Add department chair?',
-  });
-  fireEvent.click(
-    within(confirmation).getByRole('button', { name: 'Add chair' })
-  );
-  await waitFor(() =>
-    expect(saved).toMatchObject({
-      chairUserId: 'faculty',
-      chairUserIdSet: true,
-    })
-  );
-});
-
-test.each(['Admin', 'CAO'])(
-  '%s confirms replacing an assigned chair who is absent from the roster',
-  async (role) => {
-    let saved: unknown;
-    const data: AdminDepartmentsPageData = {
-      caoUsers: [],
-      clusters: [],
-      departments: [
-        {
-          ...response.departments[0],
-          approvalMode: 'approval',
-          chairName: 'Transferred Chair',
-          chairUserId: 'transferred-chair',
-        },
-      ],
-      facultyUsers: response.facultyUsers,
-    };
-    server.use(
-      http.get('/api/admin/departments', () => HttpResponse.json(data)),
-      http.patch('/api/admin/departments/DEPT', async ({ request }) => {
-        saved = await request.json();
-        return new HttpResponse(null, { status: 204 });
-      })
-    );
-    queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
-    });
-    queryClient.setQueryData(adminDepartmentsQueryOptions().queryKey, data);
-    render(
-      <QueryClientProvider client={queryClient}>
-        <DepartmentsPage
-          canManageStructure={role === 'Admin'}
-          onCloseRoster={vi.fn()}
-          onOpenRoster={vi.fn()}
-          selectedDepartmentId="DEPT"
-        />
-      </QueryClientProvider>
-    );
-    const roster = screen.getByRole('table');
-    expect(
-      within(roster).queryByText('Transferred Chair')
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      within(roster).getAllByRole('button', { name: 'Set chair' })[0]
-    );
-    const confirmation = await screen.findByRole('dialog', {
-      name: 'Change department chair?',
-    });
-    expect(
-      within(confirmation).getByText('Transferred Chair', {
-        selector: 'strong',
-      })
-    ).toBeInTheDocument();
-    expect(
-      within(confirmation).queryByRole('button', { name: 'Add chair' })
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      within(confirmation).getByRole('button', { name: 'Change chair' })
-    );
-    await waitFor(() =>
-      expect(saved).toMatchObject({
-        chairUserId: 'faculty',
-        chairUserIdSet: true,
-      })
-    );
-  }
-);
 
 test('CAO faculty page is read-only', async () => {
   renderDepartments(undefined, ['CAO'], '/settings/faculty');
@@ -633,11 +489,9 @@ test.each([
 
 test('a combined CAO and Admin retains cluster and administrator controls', async () => {
   renderDepartments(undefined, ['CAO', 'Admin']);
+  expect(await screen.findByText('CAO: Staff current CAO')).toBeInTheDocument();
   expect(
-    await screen.findByRole('button', { name: 'Edit CAO' })
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('link', { name: 'Manage Admin' })
+    screen.getByRole('link', { name: 'Manage Roles' })
   ).toBeInTheDocument();
   expect(
     screen.getByRole('button', { name: /Cluster Settings/ })
@@ -677,6 +531,8 @@ test.each([
   ['Chair', '/settings'],
   ['Chair', '/settings/departments'],
   ['Chair', '/settings/faculty'],
+  ['Faculty', '/settings/manage-roles'],
+  ['Chair', '/settings/manage-roles'],
 ])('%s cannot access %s without a CAO or Admin role', async (role, path) => {
   const router = renderDepartments(undefined, [role], path);
   expect(await screen.findByText('403')).toBeInTheDocument();
@@ -695,4 +551,31 @@ test('the settings workspace stays read-only for faculty even when an Admin visi
     'href',
     '/settings/departments'
   );
+});
+
+test('CAO can open Manage Roles within settings using the shared chair interface', async () => {
+  server.use(
+    http.get('/api/admin/roles', () =>
+      HttpResponse.json({
+        assignments: [],
+        clusters: [],
+        departments: [{ active: true, id: 'DEPT', name: 'Test department' }],
+        users: [],
+      })
+    )
+  );
+  renderDepartments(undefined, ['CAO'], '/settings/manage-roles');
+  expect(
+    await screen.findByRole('heading', { name: 'Manage Roles' })
+  ).toBeInTheDocument();
+  expect(screen.getByText('Assign department chairs')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('combobox', { name: 'Role' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('combobox', { name: 'Department' })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('link', { name: 'Status' })
+  ).not.toBeInTheDocument();
 });

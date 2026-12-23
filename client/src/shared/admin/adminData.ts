@@ -39,6 +39,7 @@ export type DepartmentRoutingEmail = {
 export type AdminDepartment = {
   approvalMode: ApprovalMode;
   chairName?: string | null;
+  chairs?: { iamId: string; name: string }[];
   chairUserId: string | null;
   clusterId: string | null;
   code: string;
@@ -49,6 +50,7 @@ export type AdminDepartment = {
 
 export type AdminCluster = {
   caoUserId: string | null;
+  caoUserIds?: string[];
   id: string;
   name: string;
 };

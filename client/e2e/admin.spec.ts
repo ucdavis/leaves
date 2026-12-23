@@ -45,3 +45,36 @@ test('admin department dialog associates validation and restores focus', async (
   await expect(dialog).toHaveCount(0);
   await expect(settings).toBeFocused();
 });
+
+test('role selects focus the listbox and highlight the active keyboard option', async ({
+  page,
+}) => {
+  await signInAs(page, 'admin', '/admin/manage-users');
+  const role = page.getByRole('combobox', { exact: true, name: 'Role' });
+  await role.focus();
+  await page.keyboard.press('Enter');
+  const listbox = page.getByRole('listbox', { name: 'Role choices' });
+  await expect(listbox).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const active = listbox.getByRole('option', { exact: true, name: 'CAO' });
+  await expect(active).toHaveAttribute('data-selected', 'true');
+  await expect(listbox).toHaveAttribute(
+    'aria-activedescendant',
+    (await active.getAttribute('id')) as string
+  );
+  const inactive = listbox.getByRole('option', { exact: true, name: 'Admin' });
+  await expect(async () => {
+    const activeBackground = await active.evaluate(
+      (element) => getComputedStyle(element).backgroundColor
+    );
+    const inactiveBackground = await inactive.evaluate(
+      (element) => getComputedStyle(element).backgroundColor
+    );
+    expect(activeBackground).not.toBe(inactiveBackground);
+  }).toPass();
+  await checkAccessibility(page, 'admin-role-select-keyboard');
+  await page.keyboard.press('Enter');
+  await expect(role).toContainText('CAO');
+  await expect(role).toBeFocused();
+  await expect(listbox).toHaveCount(0);
+});

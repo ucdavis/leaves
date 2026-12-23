@@ -151,8 +151,8 @@ public class ApprovalWorkspaceTests
         await db.SaveChangesAsync();
         var data = new AdminDirectoryData(
             AppUsers: [viewer, former, unnamed], Clusters: [cluster],
-            CurrentCaoAssignmentsByCluster: new Dictionary<int, ClusterCaoAssignment>(),
-            CurrentChairAssignmentsByDepartment: new Dictionary<string, DepartmentChairAssignment>(),
+            CurrentCaoAssignmentsByCluster: new Dictionary<int, IReadOnlyList<ClusterCaoAssignment>>(),
+            CurrentChairAssignmentsByDepartment: new Dictionary<string, IReadOnlyList<DepartmentChairAssignment>>(),
             CurrentFaculty: [new CurrentFacultyWithAccrual
             {
                 IamId = "current", DisplayName = "Current Faculty", IsFaculty = true,
@@ -178,6 +178,98 @@ public class ApprovalWorkspaceTests
         approvedLeave.Decision.Should().Be("Approved");
         approvedLeave.DecisionBy.Should().Be(viewer.IamId);
         approvedLeave.DecisionComment.Should().Be("Coverage confirmed.");
+    }
+
+    [Theory]
+    [InlineData("CAO", false)]
+    [InlineData("Chair", false)]
+    [InlineData("Both", false)]
+    [InlineData("Both", true)]
+    public async Task Workspace_and_decisions_use_all_active_assignments_without_expanding_access(string role, bool overlap)
+    {
+        await using var db = TestDbContextFactory.CreateInMemory();
+        var viewer = new AppUser { IamId = "viewer", EntraObjectId = Guid.NewGuid() };
+        var requester = new AppUser { IamId = "requester", EntraObjectId = Guid.NewGuid() };
+        db.AppUsers.AddRange(viewer, requester);
+        var clusters = new[]
+        {
+            new Cluster { Id = 1, ClusterName = "A" },
+            new Cluster { Id = 2, ClusterName = "B" },
+        };
+        db.Clusters.AddRange(clusters);
+        var departments = new[]
+        {
+            new Department { DepartmentCode = "A", DepartmentName = "A", ClusterId = 1 },
+            new Department { DepartmentCode = "B", DepartmentName = "B", ClusterId = 2 },
+            new Department { DepartmentCode = "OTHER", DepartmentName = "Other", ClusterId = 2 },
+        };
+        db.Departments.AddRange(departments);
+        await db.SaveChangesAsync();
+        db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
+        {
+            ClusterId = 1, IamId = viewer.IamId, CreatedByAppUserId = viewer.Id,
+            EffectiveStartDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1),
+        });
+        db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
+        {
+            DepartmentCode = overlap ? "A" : "B", IamId = viewer.IamId, CreatedByAppUserId = viewer.Id,
+            EffectiveStartDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1),
+        });
+        foreach (var department in departments)
+        {
+            foreach (var status in new[] { LeaveRequestStatus.PendingApproval, LeaveRequestStatus.Approved })
+            {
+                db.LeaveRequests.Add(new LeaveRequest
+                {
+                    AppUserId = requester.Id, IamId = department.DepartmentCode, LeaveTypeId = 1,
+                    Status = status, SubmittedAt = DateTime.UtcNow,
+                    StartDate = new DateOnly(2026, 10, 1), EndDate = new DateOnly(2026, 10, 1), TotalHours = 8,
+                    ReportingDepartmentCodeSnapshot = department.DepartmentCode,
+                    ReportingDepartmentNameSnapshot = department.DepartmentName,
+                    ClusterIdSnapshot = department.ClusterId,
+                });
+            }
+        }
+        await db.SaveChangesAsync();
+        var data = new AdminDirectoryData(
+            AppUsers: [viewer, requester], Clusters: clusters,
+            CurrentCaoAssignmentsByCluster: new Dictionary<int, IReadOnlyList<ClusterCaoAssignment>>(),
+            CurrentChairAssignmentsByDepartment: new Dictionary<string, IReadOnlyList<DepartmentChairAssignment>>(),
+            CurrentFaculty: departments.Select(department => new CurrentFacultyWithAccrual
+            {
+                IamId = department.DepartmentCode, DisplayName = department.DepartmentName, IsFaculty = true,
+                ResolvedReportingDepartmentCode = department.DepartmentCode,
+            }).ToArray(),
+            CurrentOverridesById: new Dictionary<int, EmployeeReportingDepartmentOverride>(),
+            Departments: departments, AdminIamIds: new HashSet<string>());
+        var queue = new LeaveRequestNotificationQueue(db, NullLogger<LeaveRequestNotificationQueue>.Instance);
+        var service = new ApprovalWorkspaceService(new DirectoryStub(data), db, queue, new CommitCheckingWakeSignal(db));
+        var identity = new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier, viewer.EntraObjectId.ToString()),
+        ], "test");
+        foreach (var assignedRole in role == "Both" ? new[] { "CAO", "Chair" } : new[] { role })
+        {
+            identity.AddClaim(new Claim(ClaimTypes.Role, assignedRole));
+        }
+        var principal = new ClaimsPrincipal(identity);
+        var expectedDepartments = role == "CAO" || overlap ? new[] { "A" }
+            : role == "Chair" ? new[] { "B" } : new[] { "A", "B" };
+
+        var workspace = await service.GetWorkspaceAsync(principal, default);
+
+        workspace.Should().NotBeNull();
+        workspace!.Scope.Should().Be(role == "Both" ? "combined" : role == "CAO" ? "cluster" : "team");
+        workspace.Faculty.Select(item => item.Id).Should().BeEquivalentTo(expectedDepartments);
+        workspace.PendingRequests.Select(item => item.DepartmentName).Should().BeEquivalentTo(expectedDepartments);
+        workspace.Leaves.Should().HaveCount(expectedDepartments.Length * 2);
+        foreach (var request in db.LeaveRequests.Where(item => item.Status == LeaveRequestStatus.PendingApproval).ToList())
+        {
+            var expectedAccess = expectedDepartments.Contains(request.ReportingDepartmentCodeSnapshot);
+            var result = await service.SubmitDecisionAsync(
+                principal, request.Id, new SubmitApprovalDecisionRequest("denied", "Coverage unavailable."), default);
+            result.Succeeded.Should().Be(expectedAccess);
+            request.Status.Should().Be(expectedAccess ? LeaveRequestStatus.Denied : LeaveRequestStatus.PendingApproval);
+        }
     }
 
     private sealed class DirectoryStub(AdminDirectoryData data) : IAdminDirectoryDataService

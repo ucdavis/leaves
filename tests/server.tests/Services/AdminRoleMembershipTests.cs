@@ -164,25 +164,26 @@ public class AdminRoleMembershipTests
         problem.Detail.Should().Be(expectedDetail);
     }
 
-    private static async Task<AdminRolesController> CreateControllerAsync(AppDbContext db)
+    private static async Task<RolesController> CreateControllerAsync(AppDbContext db)
     {
         var actor = new AppUser { IamId = "adminactor", EntraObjectId = Guid.NewGuid() };
         db.AppUsers.Add(actor);
         db.Clusters.Add(new Cluster { Id = 1, ClusterName = "Test cluster" });
         await db.SaveChangesAsync();
 
-        return new AdminRolesController(
+        return new RolesController(
             db,
             new AdminRolesService(new AdminDirectoryDataService(db)),
             new AdminDirectoryDataService(db),
-            new UserService(NullLogger<UserService>.Instance, db))
+            new UserService(NullLogger<UserService>.Instance, db),
+            new DepartmentSettingsAccessService(db))
         {
             ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
                 {
                     User = new ClaimsPrincipal(new ClaimsIdentity(
-                        [new Claim(ClaimConstants.ObjectId, actor.EntraObjectId.ToString())],
+                        [new Claim(ClaimConstants.ObjectId, actor.EntraObjectId.ToString()), new Claim(ClaimTypes.Role, "Admin")],
                         "Cookies")),
                 },
             },

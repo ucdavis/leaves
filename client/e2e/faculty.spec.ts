@@ -17,7 +17,9 @@ test('faculty validates and submits leave using the keyboard', async ({
   await checkAccessibility(page, 'faculty-dashboard');
   await report.focus();
   await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog');
+  const dialog = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('button', { exact: true, name: 'Close' }) });
   await expect(
     dialog.getByRole('button', { exact: true, name: 'Close' })
   ).toBeFocused();
@@ -25,7 +27,21 @@ test('faculty validates and submits leave using the keyboard', async ({
   await page.keyboard.press('Tab');
   const leaveType = dialog.getByRole('combobox', { name: 'Type of Leave' });
   await expect(leaveType).toBeFocused();
-  await leaveType.selectOption(String(request.leaveTypeId));
+  await leaveType.press('Enter');
+  const leaveTypes = dialog.getByRole('listbox', {
+    name: 'Type of Leave choices',
+  });
+  await expect(leaveTypes).toBeFocused();
+  const vacationIndex = (
+    await leaveTypes.getByRole('option').allTextContents()
+  ).findIndex((label) => label.includes('Vacation'));
+  expect(vacationIndex).toBeGreaterThanOrEqual(0);
+  await leaveTypes.press('Home');
+  for (let index = 0; index < vacationIndex; index++) {
+    await leaveTypes.press('ArrowDown');
+  }
+  await leaveTypes.press('Enter');
+  await expect(leaveType).toContainText('Vacation');
   await dialog.getByLabel('Leave Date').fill(request.startDate);
   const hours = dialog.getByRole('textbox', { exact: false, name: 'Hours' });
   await hours.fill('25');

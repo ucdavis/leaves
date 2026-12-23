@@ -53,7 +53,7 @@ public class AdminRolesServiceTests
     }
 
     [Fact]
-    public void Cleanup_separates_employee_membership_from_chair_faculty_and_department_eligibility()
+    public void Cleanup_keeps_chairs_when_their_reporting_department_changes()
     {
         var options = CreateOptions();
         var validAdmin = new AppAdminAssignment { IamId = " STAFF " };
@@ -71,13 +71,12 @@ public class AdminRolesServiceTests
             [validCao, missingCao, inactiveTargetCao],
             [validChair, nonFacultyChair, movedChair, inactiveTargetChair],
             options.Employees,
-            options.CurrentFaculty,
             options.Clusters,
             options.Departments);
 
         changes.AdminAssignmentsToDelete.Should().Equal(missingAdmin);
         changes.CaoAssignmentsToClose.Should().BeEquivalentTo([missingCao, inactiveTargetCao]);
-        changes.ChairAssignmentsToClose.Should().BeEquivalentTo([nonFacultyChair, movedChair, inactiveTargetChair]);
+        changes.ChairAssignmentsToClose.Should().BeEquivalentTo([nonFacultyChair, inactiveTargetChair]);
     }
 
     [Theory]
@@ -103,7 +102,7 @@ public class AdminRolesServiceTests
 
         var response = AdminRolesService.BuildRolesResponse(CreateOptions(), assignments, Today);
 
-        response.Assignments.Should().HaveCount(2).And.OnlyContain(assignment => assignment.Active == expectedActive);
+        response.Assignments.Should().HaveCount(2).And.OnlyContain(assignment => assignment.Active == expectedActive && assignment.Closed == closed);
     }
 
     [Fact]
@@ -116,7 +115,7 @@ public class AdminRolesServiceTests
                 new ClusterCaoAssignment { IamId = "staff", ClusterId = 2, EffectiveStartDate = Today }],
             ChairAssignments: [
                 new DepartmentChairAssignment { IamId = "staff", DepartmentCode = "DEPT", EffectiveStartDate = Today },
-                new DepartmentChairAssignment { IamId = "faculty", DepartmentCode = "OTHER", EffectiveStartDate = Today },
+                new DepartmentChairAssignment { IamId = "missing", DepartmentCode = "OTHER", EffectiveStartDate = Today },
                 new DepartmentChairAssignment { IamId = "faculty", DepartmentCode = "INACTIVE", EffectiveStartDate = Today }]);
 
         var response = AdminRolesService.BuildRolesResponse(CreateOptions(), assignments, Today);
@@ -151,7 +150,7 @@ public class AdminRolesServiceTests
 
     private static AdminRoleOptionsData CreateOptions() => new(
         Clusters: [new Cluster { Id = 1, ClusterName = "Cluster" }, new Cluster { Id = 2, ClusterName = "Inactive", IsActive = false }],
-        Employees: [new DirectoryEmployee("staff", "Staff member", "staff@example.test"), new DirectoryEmployee("faculty", "Faculty member", "faculty@example.test")],
+        Employees: [new DirectoryEmployee("staff", "Staff member", "staff@example.test"), new DirectoryEmployee("faculty", "Faculty member", "faculty@example.test", IsFaculty: true)],
         CurrentFaculty: [new CurrentFacultyWithAccrual { IamId = "faculty", IsFaculty = true, ResolvedReportingDepartmentCode = "DEPT", ResolvedReportingDepartmentName = "Department" }],
         Departments: [
             new Department { DepartmentCode = "DEPT", DepartmentName = "Department" },

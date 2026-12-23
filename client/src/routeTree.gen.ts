@@ -21,6 +21,7 @@ import { Route as authenticatedAdminRouteImport } from './routes/(authenticated)
 import { Route as authenticatedAccessDeniedRouteImport } from './routes/(authenticated)/access-denied'
 import { Route as authenticatedSettingsIndexRouteImport } from './routes/(authenticated)/settings.index'
 import { Route as authenticatedAdminIndexRouteImport } from './routes/(authenticated)/admin.index'
+import { Route as authenticatedSettingsManageRolesRouteImport } from './routes/(authenticated)/settings.manage-roles'
 import { Route as authenticatedSettingsFacultyRouteImport } from './routes/(authenticated)/settings.faculty'
 import { Route as authenticatedSettingsDepartmentsRouteImport } from './routes/(authenticated)/settings.departments'
 import { Route as authenticatedFacultyIamIdRouteImport } from './routes/(authenticated)/faculty.$iamId'
@@ -91,6 +92,12 @@ const authenticatedAdminIndexRoute = authenticatedAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => authenticatedAdminRoute,
 } as any)
+const authenticatedSettingsManageRolesRoute =
+  authenticatedSettingsManageRolesRouteImport.update({
+    id: '/manage-roles',
+    path: '/manage-roles',
+    getParentRoute: () => authenticatedSettingsRoute,
+  } as any)
 const authenticatedSettingsFacultyRoute =
   authenticatedSettingsFacultyRouteImport.update({
     id: '/faculty',
@@ -151,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/faculty/$iamId': typeof authenticatedFacultyIamIdRoute
   '/settings/departments': typeof authenticatedSettingsDepartmentsRoute
   '/settings/faculty': typeof authenticatedSettingsFacultyRoute
+  '/settings/manage-roles': typeof authenticatedSettingsManageRolesRoute
   '/admin/': typeof authenticatedAdminIndexRoute
   '/settings/': typeof authenticatedSettingsIndexRoute
 }
@@ -169,6 +177,7 @@ export interface FileRoutesByTo {
   '/faculty/$iamId': typeof authenticatedFacultyIamIdRoute
   '/settings/departments': typeof authenticatedSettingsDepartmentsRoute
   '/settings/faculty': typeof authenticatedSettingsFacultyRoute
+  '/settings/manage-roles': typeof authenticatedSettingsManageRolesRoute
   '/admin': typeof authenticatedAdminIndexRoute
   '/settings': typeof authenticatedSettingsIndexRoute
 }
@@ -191,6 +200,7 @@ export interface FileRoutesById {
   '/(authenticated)/faculty/$iamId': typeof authenticatedFacultyIamIdRoute
   '/(authenticated)/settings/departments': typeof authenticatedSettingsDepartmentsRoute
   '/(authenticated)/settings/faculty': typeof authenticatedSettingsFacultyRoute
+  '/(authenticated)/settings/manage-roles': typeof authenticatedSettingsManageRolesRoute
   '/(authenticated)/admin/': typeof authenticatedAdminIndexRoute
   '/(authenticated)/settings/': typeof authenticatedSettingsIndexRoute
 }
@@ -213,6 +223,7 @@ export interface FileRouteTypes {
     | '/faculty/$iamId'
     | '/settings/departments'
     | '/settings/faculty'
+    | '/settings/manage-roles'
     | '/admin/'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/faculty/$iamId'
     | '/settings/departments'
     | '/settings/faculty'
+    | '/settings/manage-roles'
     | '/admin'
     | '/settings'
   id:
@@ -252,6 +264,7 @@ export interface FileRouteTypes {
     | '/(authenticated)/faculty/$iamId'
     | '/(authenticated)/settings/departments'
     | '/(authenticated)/settings/faculty'
+    | '/(authenticated)/settings/manage-roles'
     | '/(authenticated)/admin/'
     | '/(authenticated)/settings/'
   fileRoutesById: FileRoutesById
@@ -346,6 +359,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authenticatedAdminIndexRouteImport
       parentRoute: typeof authenticatedAdminRoute
     }
+    '/(authenticated)/settings/manage-roles': {
+      id: '/(authenticated)/settings/manage-roles'
+      path: '/manage-roles'
+      fullPath: '/settings/manage-roles'
+      preLoaderRoute: typeof authenticatedSettingsManageRolesRouteImport
+      parentRoute: typeof authenticatedSettingsRoute
+    }
     '/(authenticated)/settings/faculty': {
       id: '/(authenticated)/settings/faculty'
       path: '/faculty'
@@ -420,12 +440,14 @@ const authenticatedAdminRouteWithChildren =
 interface authenticatedSettingsRouteChildren {
   authenticatedSettingsDepartmentsRoute: typeof authenticatedSettingsDepartmentsRoute
   authenticatedSettingsFacultyRoute: typeof authenticatedSettingsFacultyRoute
+  authenticatedSettingsManageRolesRoute: typeof authenticatedSettingsManageRolesRoute
   authenticatedSettingsIndexRoute: typeof authenticatedSettingsIndexRoute
 }
 
 const authenticatedSettingsRouteChildren: authenticatedSettingsRouteChildren = {
   authenticatedSettingsDepartmentsRoute: authenticatedSettingsDepartmentsRoute,
   authenticatedSettingsFacultyRoute: authenticatedSettingsFacultyRoute,
+  authenticatedSettingsManageRolesRoute: authenticatedSettingsManageRolesRoute,
   authenticatedSettingsIndexRoute: authenticatedSettingsIndexRoute,
 }
 

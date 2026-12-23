@@ -136,9 +136,28 @@ test('explains that an unmapped department is not configured in Leaves', async (
   renderRoute('EXTERNAL');
 
   const notMapped = await screen.findByText('Not mapped');
-  await userEvent.setup().hover(notMapped);
+  const user = userEvent.setup();
+  await user.hover(notMapped);
 
   expect(await screen.findByRole('tooltip')).toHaveTextContent(
     'Department is not configured in Leaves.'
   );
+  const filter = screen.getByRole('combobox', {
+    name: 'Filter faculty by department',
+  });
+  expect(filter).toHaveTextContent('All departments');
+  await user.click(filter);
+  await user.click(
+    await screen.findByRole('option', { name: 'Test department' })
+  );
+  expect(
+    screen.queryByText('Active faculty with override')
+  ).not.toBeInTheDocument();
+  await user.click(filter);
+  await user.click(
+    await screen.findByRole('option', { name: 'All departments' })
+  );
+  expect(
+    await screen.findByText('Active faculty with override')
+  ).toBeInTheDocument();
 });

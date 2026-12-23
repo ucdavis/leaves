@@ -11,6 +11,7 @@ import {
   type InitialTableState,
   type Row,
   type Table,
+  type TableOptions,
   useReactTable,
 } from '@tanstack/react-table';
 
@@ -18,7 +19,11 @@ type TableActionsRenderer<TData extends object> =
   | ReactNode
   | ((table: Table<TData>) => ReactNode);
 
-interface DataTableProps<TData extends object> {
+interface DataTableProps<TData extends object>
+  extends Pick<
+    TableOptions<TData>,
+    'onGlobalFilterChange' | 'onPaginationChange' | 'onSortingChange' | 'state'
+  > {
   columns: ColumnDef<TData>[];
   data: TData[];
   filterPlaceholder?: string;
@@ -37,7 +42,11 @@ export const DataTable = <TData extends object>({
   getRowProps,
   globalFilter = 'right',
   initialState,
+  onGlobalFilterChange,
+  onPaginationChange,
+  onSortingChange,
   showPageCount = false,
+  state,
   tableActions,
   tableClassName,
 }: DataTableProps<TData>) => {
@@ -53,6 +62,10 @@ export const DataTable = <TData extends object>({
     initialState: {
       ...initialState,
     },
+    ...(onGlobalFilterChange ? { onGlobalFilterChange } : {}),
+    ...(onPaginationChange ? { onPaginationChange } : {}),
+    ...(onSortingChange ? { onSortingChange } : {}),
+    state,
   });
 
   const filterControl =
