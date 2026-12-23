@@ -113,7 +113,6 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
     public async Task<IActionResult> DeleteCluster(int clusterId, CancellationToken cancellationToken)
     {
         var cluster = await _db.Clusters
-            .Include(item => item.Departments)
             .FirstOrDefaultAsync(item => item.Id == clusterId, cancellationToken);
 
         if (cluster == null)
@@ -127,8 +126,12 @@ public sealed class AdminDepartmentsController : DepartmentControllerBase
             return caoUpdateResult;
         }
 
+        // Detach inactive departments too, so reactivating them cannot restore a stale cluster link.
+        var departments = await _db.Departments.IgnoreQueryFilters()
+            .Where(department => department.ClusterId == clusterId)
+            .ToListAsync(cancellationToken);
         var now = DateTime.UtcNow;
-        foreach (var department in cluster.Departments.ToList())
+        foreach (var department in departments)
         {
             department.ClusterId = null;
             department.UpdatedUtc = now;

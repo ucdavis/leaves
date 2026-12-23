@@ -33,6 +33,62 @@ public class AdminDirectoryServiceTests
         db.EmployeeAccrualBalances.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Department_activity_is_independent_of_an_inactive_cluster(bool departmentActive)
+    {
+        using var db = TestDbContextFactory.CreateInMemory();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        db.Clusters.Add(new Cluster { Id = 1, ClusterName = "Inactive", IsActive = false });
+        db.Departments.Add(new Department
+        {
+            DepartmentCode = "DEPT", DepartmentName = "Department", ClusterId = 1, IsActive = departmentActive,
+        });
+        db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
+        {
+            DepartmentCode = "DEPT", IamId = "chair", EffectiveStartDate = today, CreatedByAppUserId = 1,
+        });
+        db.DepartmentEmailRoutings.Add(new DepartmentEmailRouting
+        {
+            DepartmentCode = "DEPT", ToEmail = "routing@example.test", UpdatedByAppUserId = 1,
+        });
+        db.EmployeeReportingDepartmentOverrides.Add(new EmployeeReportingDepartmentOverride
+        {
+            DepartmentCode = "DEPT", IamId = "faculty", EffectiveStartDate = today, CreatedByAppUserId = 1,
+        });
+        db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
+        {
+            ClusterId = 1, IamId = "cao", EffectiveStartDate = today, CreatedByAppUserId = 1,
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var response = await new AdminDirectoryService(new AdminDirectoryDataService(db)).GetDepartmentsAsync(default);
+
+        response.Clusters.Should().BeEmpty();
+        db.ClusterCaoAssignments.Should().BeEmpty();
+        if (departmentActive)
+        {
+            var department = response.Departments.Should().ContainSingle().Subject;
+            department.ClusterId.Should().BeNull();
+            department.ChairUserId.Should().Be("chair");
+            department.RoutingEmails.Should().ContainSingle();
+            db.Departments.Should().ContainSingle();
+            db.DepartmentChairAssignments.Should().ContainSingle();
+            db.DepartmentEmailRoutings.Should().ContainSingle();
+            db.EmployeeReportingDepartmentOverrides.Should().ContainSingle();
+        }
+        else
+        {
+            response.Departments.Should().BeEmpty();
+            db.Departments.Should().BeEmpty();
+            db.DepartmentChairAssignments.Should().BeEmpty();
+            db.DepartmentEmailRoutings.Should().BeEmpty();
+            db.EmployeeReportingDepartmentOverrides.Should().BeEmpty();
+        }
+    }
+
     [Fact]
     public async Task Cao_identity_loading_is_limited_to_requested_employees_regardless_of_faculty_status()
     {

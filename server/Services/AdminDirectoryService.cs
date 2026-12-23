@@ -121,7 +121,9 @@ public sealed class AdminDirectoryService
                     ChairUserId: chairUserId,
                     ChairName: chairName,
                     Chairs: chairs,
-                    ClusterId: department.ClusterId?.ToString(),
+                    ClusterId: directoryData.Clusters.Any(cluster => cluster.IsActive && cluster.Id == department.ClusterId)
+                        ? department.ClusterId?.ToString()
+                        : null,
                     Code: department.DepartmentCode,
                     Id: department.DepartmentCode,
                     Name: department.DepartmentName,

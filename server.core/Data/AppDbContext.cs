@@ -38,26 +38,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         Domain.CurrentFacultyWithAccrual.Configure(modelBuilder.Entity<CurrentFacultyWithAccrual>());
         Department.Configure(modelBuilder.Entity<Department>());
         modelBuilder.Entity<Department>().HasQueryFilter(department =>
-            department.IsActive && (!department.ClusterId.HasValue ||
-                (department.Cluster != null && department.Cluster.IsActive)));
+            department.IsActive);
         DepartmentChairAssignment.Configure(modelBuilder.Entity<DepartmentChairAssignment>());
         modelBuilder.Entity<DepartmentChairAssignment>().HasQueryFilter(assignment =>
             assignment.Department != null &&
-            assignment.Department.IsActive &&
-            (!assignment.Department.ClusterId.HasValue ||
-             (assignment.Department.Cluster != null && assignment.Department.Cluster.IsActive)));
+            assignment.Department.IsActive);
         DepartmentEmailRouting.Configure(modelBuilder.Entity<DepartmentEmailRouting>());
         modelBuilder.Entity<DepartmentEmailRouting>().HasQueryFilter(routing =>
             routing.Department != null &&
-            routing.Department.IsActive &&
-            (!routing.Department.ClusterId.HasValue ||
-             (routing.Department.Cluster != null && routing.Department.Cluster.IsActive)));
+            routing.Department.IsActive);
         EmployeeReportingDepartmentOverride.Configure(modelBuilder.Entity<EmployeeReportingDepartmentOverride>());
         modelBuilder.Entity<EmployeeReportingDepartmentOverride>().HasQueryFilter(overrideRecord =>
             overrideRecord.Department != null &&
-            overrideRecord.Department.IsActive &&
-            (!overrideRecord.Department.ClusterId.HasValue ||
-             (overrideRecord.Department.Cluster != null && overrideRecord.Department.Cluster.IsActive)));
+            overrideRecord.Department.IsActive);
         EmployeeAccrualBalance.Configure(modelBuilder.Entity<EmployeeAccrualBalance>());
         Person.Configure(modelBuilder.Entity<Person>());
         LeaveRequest.Configure(modelBuilder.Entity<LeaveRequest>());

@@ -16,6 +16,54 @@ namespace Server.Tests.Controllers;
 public class AdminDepartmentsControllerWorkflowTests
 {
     [Fact]
+    public async Task DeleteCluster_unassigns_departments_without_deactivating_them_or_their_settings()
+    {
+        await using var db = TestDbContextFactory.CreateInMemory();
+        var admin = CreateAdmin();
+        db.AppUsers.Add(admin);
+        db.Clusters.Add(new Cluster { Id = 1, ClusterName = "Cluster" });
+        db.Departments.AddRange(
+            new Department { DepartmentCode = "ACTIVE", DepartmentName = "Active", ClusterId = 1 },
+            new Department { DepartmentCode = "INACTIVE", DepartmentName = "Inactive", ClusterId = 1, IsActive = false });
+        await db.SaveChangesAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        db.DepartmentChairAssignments.Add(new DepartmentChairAssignment
+        {
+            DepartmentCode = "ACTIVE", IamId = admin.IamId, EffectiveStartDate = today, CreatedByAppUserId = admin.Id,
+        });
+        db.DepartmentEmailRoutings.Add(new DepartmentEmailRouting
+        {
+            DepartmentCode = "ACTIVE", ToEmail = "routing@example.test", UpdatedByAppUserId = admin.Id,
+        });
+        db.EmployeeReportingDepartmentOverrides.Add(new EmployeeReportingDepartmentOverride
+        {
+            DepartmentCode = "ACTIVE", IamId = "faculty", EffectiveStartDate = today, CreatedByAppUserId = admin.Id,
+        });
+        db.ClusterCaoAssignments.Add(new ClusterCaoAssignment
+        {
+            ClusterId = 1, IamId = admin.IamId, EffectiveStartDate = today, CreatedByAppUserId = admin.Id,
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        (await CreateController(db, admin).DeleteCluster(1, default)).Should().BeOfType<NoContentResult>();
+        db.ChangeTracker.Clear();
+
+        db.Clusters.Should().BeEmpty();
+        db.Clusters.IgnoreQueryFilters().Single().IsActive.Should().BeFalse();
+        var departments = await db.Departments.IgnoreQueryFilters().ToListAsync();
+        departments.Should().OnlyContain(department => department.ClusterId == null);
+        departments.Single(department => department.DepartmentCode == "ACTIVE").IsActive.Should().BeTrue();
+        departments.Single(department => department.DepartmentCode == "INACTIVE").IsActive.Should().BeFalse();
+        db.DepartmentChairAssignments.Should().ContainSingle(assignment => assignment.ClosedUtc == null);
+        db.DepartmentEmailRoutings.Should().ContainSingle(routing => routing.IsActive);
+        db.EmployeeReportingDepartmentOverrides.Should().ContainSingle();
+        db.ClusterCaoAssignments.IgnoreQueryFilters().Should().ContainSingle(assignment => assignment.ClosedUtc != null);
+        var response = await new AdminDirectoryService(new AdminDirectoryDataService(db)).GetDepartmentsAsync(default);
+        response.Departments.Should().ContainSingle(department => department.Id == "ACTIVE" && department.ClusterId == null);
+    }
+
+    [Fact]
     public async Task CreateDepartment_adds_the_default_request_notification_email()
     {
         await using var db = TestDbContextFactory.CreateInMemory();
