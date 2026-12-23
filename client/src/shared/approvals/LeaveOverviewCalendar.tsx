@@ -59,7 +59,12 @@ export function LeaveOverviewCalendar({
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="h2 text-primary">
-            {scope === 'cluster' ? 'Cluster' : 'Team'}: Leave Overview
+            {scope === 'combined'
+              ? 'Assigned Clusters and Departments'
+              : scope === 'cluster'
+                ? 'Cluster'
+                : 'Team'}
+            : Leave Overview
           </h1>
         </div>
         <span className="rounded-full bg-secondary/10 px-4 py-1 text-sm font-bold text-secondary">

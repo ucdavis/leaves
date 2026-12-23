@@ -157,7 +157,13 @@ export function DepartmentsPage({
                             </span>
                           )}
                         </td>
-                        <td>{user.role === 'chair' ? 'Chair' : 'Faculty'}</td>
+                        <td>
+                          {selectedDepartment.chairs?.some(
+                            (chair) => chair.iamId === user.iamId
+                          )
+                            ? 'Chair'
+                            : 'Faculty'}
+                        </td>
                       </tr>
                     ))}
                     {departmentUsers.length === 0 ? (

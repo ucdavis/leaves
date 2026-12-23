@@ -127,13 +127,15 @@ function renderDepartments(
   departments: Array<
     Omit<(typeof response.departments)[number], 'chairUserId'> & {
       chairName?: string;
+      chairs?: { iamId: string; name: string }[];
       chairUserId: string | null;
     }
   > = response.departments,
   roles: string[] = ['Admin'],
   initialPath = roles.includes('Admin')
     ? '/admin/departments'
-    : '/settings/departments'
+    : '/settings/departments',
+  facultyUsers: AdminUser[] = response.facultyUsers
 ) {
   server.use(
     http.get('/api/user/me', () =>
@@ -154,13 +156,14 @@ function renderDepartments(
       })
     ),
     http.get('/api/admin/faculty', () =>
-      HttpResponse.json({ departments, facultyUsers: response.facultyUsers })
+      HttpResponse.json({ departments, facultyUsers })
     ),
     http.get('/api/admin/departments', () =>
       HttpResponse.json({
         ...response,
         caoUsers: response.caoUsers.filter((user) => user.id === 'current'),
         departments,
+        facultyUsers,
       })
     ),
     http.get('/api/admin/departments/cao-candidates', () =>
@@ -204,6 +207,62 @@ test('department roster includes faculty admins and CAOs, and excludes directory
     expect(within(roster).getByText(`Faculty ${role}`)).toBeInTheDocument();
   }
   expect(within(roster).queryByText(/Staff/)).not.toBeInTheDocument();
+});
+
+test('roster chair labels use department assignments, including CAO and admin chairs', async () => {
+  renderDepartments([
+    {
+      ...response.departments[0],
+      chairs: [
+        { iamId: 'faccao', name: 'Faculty cao' },
+        { iamId: 'facadmin', name: 'Faculty admin' },
+      ],
+      chairUserId: 'faccao',
+    },
+  ]);
+  await screen.findByRole('button', { name: 'Linked users' });
+  fireEvent.click(screen.getByRole('button', { name: 'Linked users' }));
+  const roster = await screen.findByRole('table');
+  for (const role of ['cao', 'admin']) {
+    const row = within(roster).getByText(`Faculty ${role}`).closest('tr')!;
+    expect(
+      within(row).getByRole('cell', { name: 'Chair' })
+    ).toBeInTheDocument();
+  }
+  const facultyRow = within(roster).getByText('Faculty faculty').closest('tr')!;
+  expect(
+    within(facultyRow).getByRole('cell', { name: 'Faculty' })
+  ).toBeInTheDocument();
+});
+
+test('a chair of another department is faculty on their reporting department roster', async () => {
+  renderDepartments(
+    [
+      response.departments[0],
+      {
+        ...response.departments[0],
+        chairs: [{ iamId: 'chair-elsewhere', name: 'Faculty chair' }],
+        chairUserId: 'chair-elsewhere',
+        code: 'OTHER',
+        id: 'OTHER',
+        name: 'Other department',
+      },
+    ],
+    ['Admin'],
+    '/admin/departments',
+    [facultyUser('chair-elsewhere', 'chair')]
+  );
+  await screen.findByText('Test department');
+  const buttons = screen.getAllByRole('button', { name: 'Linked users' });
+  fireEvent.click(buttons[0]);
+  const roster = await screen.findByRole('table');
+  const row = within(roster).getByText('Faculty chair').closest('tr')!;
+  expect(
+    within(row).getByRole('cell', { name: 'Faculty' })
+  ).toBeInTheDocument();
+  expect(
+    within(row).queryByRole('cell', { name: 'Chair' })
+  ).not.toBeInTheDocument();
 });
 
 test('assigned chair outside the accrual roster is displayed without joining the roster or picker', async () => {

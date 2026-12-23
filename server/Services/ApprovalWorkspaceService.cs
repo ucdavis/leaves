@@ -151,24 +151,16 @@ public sealed class ApprovalWorkspaceService : IApprovalWorkspaceService
             department => department,
             StringComparer.OrdinalIgnoreCase);
 
-        string scope;
-        HashSet<string> reportingDepartmentCodes;
-        HashSet<int> clusterIds;
-        if (HasRole(principal, CaoRole))
+        var clusterIds = HasRole(principal, CaoRole)
+            ? await LoadActiveCaoClusterIdsAsync(appUser.IamId, cancellationToken)
+            : new HashSet<int>();
+        var reportingDepartmentCodes = HasRole(principal, ChairRole)
+            ? await LoadActiveChairDepartmentCodesAsync(appUser.IamId, cancellationToken)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var scope = "team";
+        if (clusterIds.Count > 0)
         {
-            scope = "cluster";
-            clusterIds = await LoadActiveCaoClusterIdsAsync(appUser.IamId, cancellationToken);
-            reportingDepartmentCodes = [];
-        }
-        else if (HasRole(principal, ChairRole))
-        {
-            scope = "team";
-            reportingDepartmentCodes = await LoadActiveChairDepartmentCodesAsync(appUser.IamId, cancellationToken);
-            clusterIds = [];
-        }
-        else
-        {
-            return null;
+            scope = reportingDepartmentCodes.Count > 0 ? "combined" : "cluster";
         }
 
         if (reportingDepartmentCodes.Count == 0 && clusterIds.Count == 0)
@@ -179,7 +171,6 @@ public sealed class ApprovalWorkspaceService : IApprovalWorkspaceService
         var faculty = BuildFacultyRoster(
             directoryData.CurrentFaculty,
             departmentByCode,
-            scope,
             reportingDepartmentCodes,
             clusterIds);
 
@@ -327,7 +318,6 @@ public sealed class ApprovalWorkspaceService : IApprovalWorkspaceService
     private static IReadOnlyList<ApprovalWorkspaceFacultyResponse> BuildFacultyRoster(
         IReadOnlyList<CurrentFacultyWithAccrual> currentEmployees,
         IReadOnlyDictionary<string, Department> departmentByCode,
-        string scope,
         IReadOnlySet<string> reportingDepartmentCodes,
         IReadOnlySet<int> clusterIds)
     {
@@ -345,9 +335,8 @@ public sealed class ApprovalWorkspaceService : IApprovalWorkspaceService
                     return false;
                 }
 
-                return scope == "cluster"
-                    ? department.ClusterId.HasValue && clusterIds.Contains(department.ClusterId.Value)
-                    : reportingDepartmentCodes.Contains(departmentCode);
+                return reportingDepartmentCodes.Contains(departmentCode) ||
+                    (department.ClusterId.HasValue && clusterIds.Contains(department.ClusterId.Value));
             })
             .Select(employee =>
             {
@@ -397,8 +386,11 @@ public sealed class ApprovalWorkspaceService : IApprovalWorkspaceService
     {
         if (HasRole(principal, CaoRole) && leaveRequest.ClusterIdSnapshot.HasValue)
         {
-            return (await LoadActiveCaoClusterIdsAsync(iamId, cancellationToken))
-                .Contains(leaveRequest.ClusterIdSnapshot.Value);
+            var clusterIds = await LoadActiveCaoClusterIdsAsync(iamId, cancellationToken);
+            if (clusterIds.Contains(leaveRequest.ClusterIdSnapshot.Value))
+            {
+                return true;
+            }
         }
 
         return HasRole(principal, ChairRole) &&

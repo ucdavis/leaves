@@ -1,6 +1,6 @@
 export type ApprovalDecision = 'approved' | 'denied';
 
-export type ApprovalScope = 'cluster' | 'team';
+export type ApprovalScope = 'cluster' | 'team' | 'combined';
 
 export type ApprovalRequest = {
   departmentName: string;
